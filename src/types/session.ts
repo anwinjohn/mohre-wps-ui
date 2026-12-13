@@ -1,0 +1,22 @@
+export type Tenant = {
+  id: string;
+  name: string;
+  role: string;
+};
+
+export type Session = {
+  user: { name: string; email: string };
+  tenants: Tenant[];
+};
+
+export type LoginMode = 'login' | 'register';
+
+export type DashboardData = {
+  employees: { total: number; delta: number; trend: number[] };
+  wps: { state: 'compliant' | 'attention'; checked: string };
+  payroll: { period: string; state: string };
+  services: ('operational' | 'degraded')[];
+  trends: { dates: string[]; compliance: number[]; payrolls: number[] };
+  activity: { at: string; text: string; tag: string; tone: 'solid' | 'ok' | 'icon' | 'info' | 'warn' }[];
+  pending: { title: string; due: string }[];
+};
