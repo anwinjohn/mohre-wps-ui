@@ -16,6 +16,7 @@
   --overlap: 40px;
   --err: #c0392b;
   --ok: #15915f;
+  --white: #fff;
 }
 * {
   box-sizing: border-box;
@@ -215,7 +216,7 @@ button {
 }
 .services-grid {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, 1fr);
 }
 .service {
   display: flex;
@@ -299,7 +300,7 @@ button {
   min-height: 80px;
 }
 .brand-mark-logo {
-  width: 200px;
+  width: 80px;
   height: auto;
   flex: none;
   padding: 1;
@@ -314,7 +315,7 @@ button {
   font-weight: 700;
   letter-spacing: -1px;
   color: #123f61;
-  padding-top: 25px;
+  padding-top: 0px;
 }
 .brand-tagline {
   font-size: 12px;

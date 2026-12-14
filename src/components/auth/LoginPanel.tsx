@@ -15,7 +15,7 @@ import Captcha from './Captcha';
 import type { LoginMode } from '../../types/session';
 
 type LoginPanelProps = {
-  onLogin: (email: string) => void | Promise<void>;
+  onLogin: (email: string, password: string) => void | Promise<void>;
 };
 
 type FormState = {
@@ -39,6 +39,7 @@ export default function LoginPanel({ onLogin }: LoginPanelProps) {
   const [captchaValid, setCaptchaValid] = useState(false);
   const [captchaReset, setCaptchaReset] = useState(0);
   const [message, setMessage] = useState('');
+  const [submitting, setSubmitting] = useState(false);
 
   const update =
     (key: keyof FormState) => (e: React.ChangeEvent<HTMLInputElement>) =>
@@ -58,11 +59,23 @@ export default function LoginPanel({ onLogin }: LoginPanelProps) {
     resetCaptcha();
   };
 
-  const submit = (e: React.FormEvent) => {
+  const submit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (!captchaValid) return;
+    setTouched({ email: true, password: true });
+    const validEmail = /^\S+@\S+\.\S+$/.test(form.email);
+    if (!captchaValid || !validEmail || (mode === 'login' && !form.password))
+      return;
     if (mode === 'login') {
-      onLogin(form.email);
+      setSubmitting(true);
+      setMessage('');
+      try {
+        await onLogin(form.email, form.password);
+      } catch {
+        setMessage('We could not sign you in. Please try again.');
+        resetCaptcha();
+      } finally {
+        setSubmitting(false);
+      }
       return;
     }
     setMessage(
@@ -80,9 +93,9 @@ export default function LoginPanel({ onLogin }: LoginPanelProps) {
         <header className="brand">
           <BrandMark />
           <div>
-            <div className="brand-name">WPS Connect</div>
+            <div className="brand-name">Payroll Connect</div>
             <div className="brand-tagline">
-              Bridging Enterprises &amp; WPS Services
+              Bridging Enterprises &amp; Payroll Services
             </div>
           </div>
         </header>
@@ -215,9 +228,13 @@ export default function LoginPanel({ onLogin }: LoginPanelProps) {
           <button
             className="primary-button"
             type="submit"
-            disabled={!captchaValid}
+            disabled={!captchaValid || submitting}
           >
-            {mode === 'login' ? 'Login' : 'Continue Registration'}
+            {submitting
+              ? 'Signing in…'
+              : mode === 'login'
+                ? 'Login'
+                : 'Continue Registration'}
           </button>
         </form>
 

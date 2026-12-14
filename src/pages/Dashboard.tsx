@@ -38,6 +38,7 @@ import {
 } from 'lucide-react';
 import { fetchDashboard } from '../data/data';
 import type { DashboardData, Session, Tenant } from '../types/session';
+import { useAuth } from '../context/AuthContext';
 import bannerImage from '../assets/header_banner.webp';
 import '../styles/dashboard.css';
 
@@ -155,20 +156,34 @@ const initials = (name: string) =>
 
 function Logo() {
   return (
+    // <svg className="d-logo" viewBox="0 0 76 76" aria-hidden="true">
+    //   <path
+    //     d="M9 28 34 3q5-5 10 0l9 9-34 34q-5 5-10 0l-9-9q-5-5 0-9Z"
+    //     fill="#81D8D0"
+    //   />
+    //   <path
+    //     d="M34 38 48 24q5-5 10 0l9 9-24 24q-5 5-10 0l-9-9Z"
+    //     fill="#18A7B5"
+    //   />
+    //   <path
+    //     d="m40 60 8-8q5-5 10 0l9 9-8 8q-5 5-10 0Z"
+    //     fill="#fff"
+    //     fillOpacity=".85"
+    //   />
+    // </svg>
     <svg className="d-logo" viewBox="0 0 76 76" aria-hidden="true">
+      {/* Left sweeping ribbon */}
       <path
-        d="M9 28 34 3q5-5 10 0l9 9-34 34q-5 5-10 0l-9-9q-5-5 0-9Z"
-        fill="#81D8D0"
+        d="M4 14h11c6 0 11 4 14 10l12 24c3 6 8 10 14 10H43c-6 0-11-4-14-10L17 24c-3-6-8-10-13-10Z"
+        fill="#264B56"
       />
+      {/* Middle sweeping ribbon */}
       <path
-        d="M34 38 48 24q5-5 10 0l9 9-24 24q-5 5-10 0l-9-9Z"
+        d="M27 14h11c6 0 11 4 14 10l12 24c3 6 8 10 14 10H66c-6 0-11-4-14-10L40 24c-3-6-8-10-13-10Z"
         fill="#18A7B5"
       />
-      <path
-        d="m40 60 8-8q5-5 10 0l9 9-8 8q-5 5-10 0Z"
-        fill="#fff"
-        fillOpacity=".85"
-      />
+      {/* Top-right rounded triangle accent */}
+      <path d="M52 14h20L63 31c-1.5 2.5-4.5 2.5-6 0L52 14Z" fill="#00CCCC" />
     </svg>
   );
 }
@@ -200,7 +215,7 @@ function Sidebar({
         <div className="d-side-in">
           <div className="d-brand">
             <Logo />
-            <span>WPS Connect</span>
+            <span>Payroll Connect</span>
             <button
               className="d-close"
               type="button"
@@ -473,7 +488,7 @@ function Kpi({
 }
 
 function KpiRow({ data }: { data: DashboardData }) {
-  const { employees: e, wps, payroll, pending } = data;
+  const { employees: e, wps, payroll } = data;
   const ok = wps.state === 'compliant';
   const up = e.delta >= 0;
   return (
@@ -809,12 +824,14 @@ function Skeleton() {
 }
 
 /* ---------------- page ---------------- */
-export default function Dashboard({
+function DashboardView({
   session,
   onSignOut,
+  onSwitchTenant,
 }: {
   session: Session;
   onSignOut: () => void;
+  onSwitchTenant: (id: string) => void;
 }) {
   const [tenantId, setTenantId] = useState(session.tenants[0].id);
   const [data, setData] = useState<DashboardData | null>(null);
@@ -860,7 +877,10 @@ export default function Dashboard({
         <Header
           session={session}
           tenant={tenant}
-          onSwitch={setTenantId}
+          onSwitch={(id) => {
+            setTenantId(id);
+            onSwitchTenant(id);
+          }}
           onSignOut={onSignOut}
           onMenu={() => setNavOpen(true)}
           menuOpen={navOpen}
@@ -911,5 +931,32 @@ export default function Dashboard({
         </span>
       </footer>
     </div>
+  );
+}
+
+export default function Dashboard() {
+  const { user, tenants, signOut, switchTenant } = useAuth();
+  const session: Session = {
+    user: {
+      name: user?.name ?? 'User',
+      email: user?.email ?? '',
+    },
+    tenants: tenants.map((tenant, index) => ({
+      id: index === 0 ? 'abc' : index === 1 ? 'gulf' : tenant.tenantId,
+      name: tenant.name,
+      role: tenant.role,
+    })),
+  };
+
+  return (
+    <DashboardView
+      session={session}
+      onSignOut={() => void signOut()}
+      onSwitchTenant={(id) => {
+        const index = id === 'abc' ? 0 : id === 'gulf' ? 1 : -1;
+        const tenant = index >= 0 ? tenants[index] : undefined;
+        if (tenant) switchTenant(tenant.tenantId);
+      }}
+    />
   );
 }

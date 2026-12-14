@@ -1,14 +1,28 @@
+import { useEffect } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import LoginPanel from '../components/auth/LoginPanel';
 import InfoPanel from '../components/info/InfoPanel';
+import { useAuth } from '../context/AuthContext';
+import { HOME_PATH } from '../routing/routes';
 
-type LoginPageProps = {
-  onLogin: (email: string) => void | Promise<void>;
-};
+export default function LoginPage() {
+  const { status, signIn } = useAuth();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const from = (location.state as { from?: string } | null)?.from;
 
-export default function LoginPage({ onLogin }: LoginPageProps) {
+  useEffect(() => {
+    if (status === 'authed') navigate(from || HOME_PATH, { replace: true });
+  }, [status, navigate, from]);
+
+  const handleLogin = async (email: string, password: string) => {
+    await signIn(email, password);
+    navigate(from || HOME_PATH, { replace: true });
+  };
+
   return (
     <div className="page-shell">
-      <LoginPanel onLogin={onLogin} />
+      <LoginPanel onLogin={handleLogin} />
       <InfoPanel />
     </div>
   );

@@ -11,6 +11,8 @@ export default function InfoPanel() {
       <div className="info-shade" />
       <div className="info-content">
         <div className="hero-copy">
+          <p>Powered by Al Rostamani International Exchange LLC</p>
+          <br></br>
           <h2>
             Your Gateway to
             <br />

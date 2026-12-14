@@ -5,6 +5,7 @@ import {
   House,
   Landmark,
   Handshake,
+  ScanFace,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 
@@ -52,6 +53,16 @@ export const services: ServiceItem[] = [
         <br />
         Wage &amp; Payment
         <br className="desktop-break" /> Integrations
+      </>
+    ),
+  },
+  {
+    icon: ScanFace,
+    title: (
+      <>
+        EFR Integrated
+        <br />
+        for better Security
       </>
     ),
   },
