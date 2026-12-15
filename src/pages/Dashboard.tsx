@@ -38,6 +38,8 @@ import {
 } from 'lucide-react';
 import { fetchDashboard } from '../data/data';
 import type { DashboardData, Session, Tenant } from '../types/session';
+import { AppLayout } from '../components/layout/AppLayout';
+import { useShellSession } from '../hooks/useShellSession';
 import { useAuth } from '../context/AuthContext';
 import bannerImage from '../assets/header_banner.webp';
 import '../styles/dashboard.css';
@@ -934,29 +936,77 @@ function DashboardView({
   );
 }
 
+/* ---------------- page ---------------- */
 export default function Dashboard() {
-  const { user, tenants, signOut, switchTenant } = useAuth();
-  const session: Session = {
-    user: {
-      name: user?.name ?? 'User',
-      email: user?.email ?? '',
-    },
-    tenants: tenants.map((tenant, index) => ({
-      id: index === 0 ? 'abc' : index === 1 ? 'gulf' : tenant.tenantId,
-      name: tenant.name,
-      role: tenant.role,
-    })),
-  };
+  const shell = useShellSession();
+  const [active, setActive] = useState('dashboard');
+  const [data, setData] = useState<DashboardData | null>(null);
+  const [error, setError] = useState('');
+  const [retry, setRetry] = useState(0);
+
+  useEffect(() => {
+    let cancelled = false;
+    setData(null);
+    setError('');
+    fetchDashboard(shell.tenantId)
+      .then((d) => !cancelled && setData(d))
+      .catch(
+        () =>
+          !cancelled && setError("We couldn't load this organisation's data.")
+      );
+    return () => {
+      cancelled = true;
+    };
+  }, [shell.tenantId, retry]);
 
   return (
-    <DashboardView
-      session={session}
-      onSignOut={() => void signOut()}
-      onSwitchTenant={(id) => {
-        const index = id === 'abc' ? 0 : id === 'gulf' ? 1 : -1;
-        const tenant = index >= 0 ? tenants[index] : undefined;
-        if (tenant) switchTenant(tenant.tenantId);
-      }}
-    />
+    <AppLayout
+      session={shell.session}
+      tenant={shell.tenant}
+      onSwitchTenant={shell.switchTenant}
+      onSignOut={shell.signOut}
+      activeNav={active}
+      onNavigate={setActive}
+      heroImage={bannerImage}
+      heroContent={
+        <div className="d-greeting">
+          <h1>
+            Welcome back, <span>{shell.session.user.name}</span>
+          </h1>
+        </div>
+      }
+      busy={!data && !error}
+    >
+      {error && (
+        <p className="d-error" role="alert">
+          {error}{' '}
+          <button
+            type="button"
+            className="d-link"
+            onClick={() => setRetry((n) => n + 1)}
+          >
+            Try again
+          </button>
+        </p>
+      )}
+      {!data && !error && <Skeleton />}
+      {data && (
+        <>
+          <KpiRow data={data} />
+          <div className="d-row2">
+            <ServicesCard states={data.services} />
+            <TrendChart trends={data.trends} />
+          </div>
+          <div className="d-half">
+            <ActivityCard items={data.activity} />
+            <PendingCard items={data.pending} />
+          </div>
+          <div className="d-row2">
+            <QuickLinks />
+            <InfoCard />
+          </div>
+        </>
+      )}
+    </AppLayout>
   );
 }

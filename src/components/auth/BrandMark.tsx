@@ -1,5 +1,3 @@
-import brandLogo from '../../assets/brand-logo.svg';
-
 export default function BrandMark({ className = 'brand-mark-logo"' }) {
   return (
     <svg
@@ -29,5 +27,4 @@ export default function BrandMark({ className = 'brand-mark-logo"' }) {
       />
     </svg>
   );
-  // return <img src={brandLogo} alt="Logo" className="brand-mark-logo" />;
 }

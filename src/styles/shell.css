@@ -1,0 +1,166 @@
+/* ============ Stacking order ============
+   canvas 1 < header 30 < menus 35 < scrim 40 < drawer 50            */
+.d-header {
+  position: relative;
+  /* z-index: 30; */
+  /* overflow: visible;  */
+}
+.d-canvas {
+  position: relative;
+  z-index: 1;
+}
+.d-header-actions {
+  position: relative;
+  z-index: 2;
+}
+/* Only needed if your existing values are lower than these: */
+.d-scrim {
+  z-index: 40;
+}
+.d-sidebar {
+  z-index: 50;
+}
+
+/* ============ Non-dashboard header ============ */
+.d-header--plain {
+  background: none;
+  min-height: 0;
+  padding-block: 16px;
+}
+.d-header--plain .d-glass {
+  background: #fff;
+  color: #123f61;
+  border: 1px solid rgba(18, 63, 97, 0.12);
+  box-shadow: 0 1px 2px rgba(18, 63, 97, 0.06);
+}
+
+/* ============ Notification panel ============ */
+.d-notif {
+  position: relative;
+}
+.d-notif-panel {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 35;
+  width: min(380px, calc(100vw - 32px));
+  padding: 8px;
+}
+.d-notif-panel:focus {
+  outline: none;
+}
+
+.d-notif-panel .d-notif-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-right: 4px;
+}
+.d-notif-panel .d-notif-markall {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: auto;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: #18a7b5;
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.d-notif-panel .d-notif-markall svg {
+  width: 16px;
+  height: 16px;
+}
+.d-notif-panel .d-notif-markall:hover:not(:disabled),
+.d-notif-panel .d-notif-markall:focus-visible {
+  background: rgba(24, 167, 181, 0.1);
+}
+.d-notif-panel .d-notif-markall:disabled {
+  color: #123f61;
+  opacity: 0.4;
+  cursor: default;
+}
+
+.d-notif-panel .d-notif-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: min(60vh, 380px);
+  overflow-y: auto;
+}
+.d-notif-panel .d-notif-item {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: start;
+  gap: 12px;
+  width: 100%;
+  padding: 10px 8px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.d-notif-panel .d-notif-item:hover,
+.d-notif-panel .d-notif-item:focus-visible {
+  background: rgba(24, 167, 181, 0.08);
+}
+.d-notif-item .n-text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.d-notif-item strong {
+  font-size: 0.875rem;
+  color: #123f61;
+}
+.d-notif-item .n-msg {
+  font-size: 0.8125rem;
+  color: #123f61;
+  opacity: 0.75;
+}
+.d-notif-item time {
+  font-size: 0.75rem;
+  color: #123f61;
+  opacity: 0.55;
+}
+.d-notif-item.read strong {
+  font-weight: 500;
+}
+.d-notif-item.read .n-msg,
+.d-notif-item.read .d-mini {
+  opacity: 0.55;
+}
+.d-notif-item.unread strong {
+  font-weight: 700;
+}
+.d-notif-item .n-dot {
+  width: 8px;
+  height: 8px;
+  margin-top: 6px;
+  border-radius: 50%;
+  background: #18a7b5;
+}
+
+.d-notif-panel .d-notif-empty {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 28px 16px;
+  text-align: center;
+  color: #123f61;
+}
+.d-notif-empty svg {
+  width: 28px;
+  height: 28px;
+  opacity: 0.5;
+}
+.d-notif-empty small {
+  opacity: 0.65;
+}

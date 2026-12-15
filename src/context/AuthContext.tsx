@@ -15,6 +15,7 @@ import {
   restoreSession,
 } from '../data/api';
 import type { AuthContextValue, TenantMembership } from '../types/session';
+import { bugReport, withBugReportOnException } from '../services/bugReportService';
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
@@ -36,8 +37,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  useEffect(() => {
+    if (!user) {
+      bugReport.clearContext('userId', 'userName', 'userEmail', 'tenantId', 'tenantName');
+      return;
+    }
+    bugReport.setContext({
+      userId: user.id,
+      userName: user.name,
+      userEmail: user.email,
+      tenantId: tenantId ?? undefined,
+      tenantName: tenants.find((tenant) => tenant.tenantId === tenantId)?.name,
+    });
+  }, [user, tenantId, tenants]);
+
   const signIn = useCallback(async (email: string, password: string) => {
-    const snapshot = await apiSignIn(email, password);
+    const snapshot = await withBugReportOnException(
+      () => apiSignIn(email, password),
+      { method: 'POST', url: '/auth/sign-in', request: { email } }
+    );
     setUser(snapshot.user);
     setTenants(snapshot.tenants);
     setTenantId(snapshot.tenants[0]?.tenantId ?? null);
@@ -46,7 +64,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signUp = useCallback(
     async (name: string, email: string, password: string) => {
-      const snapshot = await apiSignUp(name, email, password);
+      const snapshot = await withBugReportOnException(
+        () => apiSignUp(name, email, password),
+        { method: 'POST', url: '/auth/sign-up', request: { name, email } }
+      );
       setUser(snapshot.user);
       setTenants(snapshot.tenants);
       setTenantId(snapshot.tenants[0]?.tenantId ?? null);
@@ -56,7 +77,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const signOut = useCallback(async () => {
-    await apiSignOut();
+    await withBugReportOnException(() => apiSignOut(), {
+      method: 'POST',
+      url: '/auth/sign-out',
+    });
     setUser(null);
     setTenants([]);
     setTenantId(null);
@@ -68,7 +92,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const refreshTenants = useCallback(async () => {
-    const next = await fetchTenants();
+    const next = await withBugReportOnException(() => fetchTenants(), {
+      method: 'GET',
+      url: '/tenants',
+    });
     setTenants(next);
     setTenantId((current) =>
       current && next.some((t) => t.tenantId === current)
