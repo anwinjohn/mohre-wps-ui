@@ -39,14 +39,27 @@ export interface ApiCall {
   failed?: boolean;
   /** Server trace/request id, if the response carried one. Use it to find the matching server logs. */
   correlationId?: string;
-  request: { method: string; url: string; headers?: Record<string, string>; body?: unknown };
-  response: { status: number; statusText?: string; headers?: Record<string, string>; body?: unknown };
+  request: {
+    method: string;
+    url: string;
+    headers?: Record<string, string>;
+    body?: unknown;
+  };
+  response: {
+    status: number;
+    statusText?: string;
+    headers?: Record<string, string>;
+    body?: unknown;
+  };
 }
 
 /** Body POSTed by the client when a user submits a bug report. */
 export interface BugReportSubmission {
   message: string;
-  screenshots: { uploaded: ScreenshotAsset | null; application: ScreenshotAsset | null };
+  screenshots: {
+    uploaded: ScreenshotAsset | null;
+    application: ScreenshotAsset | null;
+  };
   context: ReportContext;
   apiTrace: ApiCall[];
 }
