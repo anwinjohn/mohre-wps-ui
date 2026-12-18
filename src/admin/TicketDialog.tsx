@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import { Loader2, Ticket } from 'lucide-react';
-import type { BugReportRecord, Priority, TicketRef } from '../types/bugtypes';
-import { adminApi } from '../hooks/useAdminApi';
+import type { BugReportRecord, Priority, TicketRef } from '../types/bugtypes';import { adminApi } from '../hooks/useAdminApi';
 import { dateTime, parseBrowser } from '../shared/format';
 import { notify } from '../services';
 import { Modal } from './Modal';
@@ -42,8 +41,11 @@ const PRIORITIES: { id: Priority; label: string }[] = [
   { id: 'high', label: 'High' },
   { id: 'critical', label: 'Critical' },
 ];
-const guessPriority = (r: BugReportRecord): Priority =>
-  r.apiTrace.some((c) => c.response.status >= 500) ? 'high' : 'medium';
+/** Ticket priority starts from the report's triaged severity (admins re-triage). */
+const priorityFor = (r: BugReportRecord): Priority =>
+  r.apiTrace.some((c) => c.response.status >= 500) && r.severity === 'medium'
+    ? 'high'
+    : r.severity;
 
 export function TicketDialog({
   report,
@@ -61,7 +63,7 @@ export function TicketDialog({
     buildTicketDescription(report)
   );
   const [priority, setPriority] = useState<Priority>(() =>
-    guessPriority(report)
+    priorityFor(report)
   );
   const [shots, setShots] = useState(true);
   const [trace, setTrace] = useState(true);

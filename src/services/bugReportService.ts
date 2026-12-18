@@ -2,10 +2,12 @@ import { useSyncExternalStore } from 'react';
 import { createStore } from '../services/createStore';
 import type {
   ApiCall,
+  BugReportReceipt,
   BugReportSubmission,
   ClientInfo,
   ExceptionDetails,
   RuntimeDiagnostics,
+  Severity,
   ScreenshotAsset,
 } from '../shared/bugReportTypes';
 import { getApiTrace } from '../shared/apiRecorder';
@@ -47,9 +49,7 @@ export interface BugReportContext {
 }
 
 export type BugReportPayload = BugReportSubmission;
-export interface BugReportResult {
-  id: string;
-}
+export type BugReportResult = BugReportReceipt;
 export type BugReportTransport = (
   payload: BugReportPayload
 ) => Promise<BugReportResult>;
@@ -77,7 +77,11 @@ export interface BugReportConfig {
 /** Placeholder transport. Replace with httpTransport(...) once the backend exists. */
 export const mockTransport: BugReportTransport = async () => {
   await new Promise((r) => setTimeout(r, 900));
-  return { id: `BUG-${Math.floor(1000 + Math.random() * 9000)}` };
+  return {
+    id: `BUG-${Math.floor(1000 + Math.random() * 9000)}`,
+    status: 'new',
+    receivedAt: new Date().toISOString(),
+  };
 };
 
 const CLIENT_ID = import.meta.env.VITE_CLIENT_ID;
@@ -103,11 +107,11 @@ export const httpTransport =
         { status: response.status }
       );
     const body = response.data as
-      | (BugReportResult & { data?: BugReportResult })
+      | (BugReportReceipt & { data?: BugReportReceipt })
       | undefined;
     const result = body?.id ? body : body?.data;
-    if (!result || typeof result.id !== 'string')
-      throw new Error('Bug report API returned no report id');
+    if (!result || typeof result.id !== 'string' || !result.receivedAt)
+      throw new Error('Bug report API returned no valid receipt');
     return result;
   };
 
@@ -258,6 +262,20 @@ function exceptionMessage(error: unknown): string {
   return redactUrl(text).slice(0, 2000);
 }
 
+/** Client-suggested severity from the triggering HTTP status (admins re-triage). */
+function suggestSeverity(error: unknown): Severity {
+  const status =
+    error instanceof Error && typeof (error as { status?: unknown }).status
+      ? Number((error as { status?: unknown }).status)
+      : undefined;
+  if (status !== undefined && Number.isFinite(status)) {
+    if (status >= 500) return 'critical';
+    if (status >= 400) return 'high';
+    return 'medium';
+  }
+  return error instanceof Error ? 'high' : 'medium';
+}
+
 function createReportId(): string {
   try {
     return crypto.randomUUID();
@@ -383,6 +401,7 @@ export function createBugReportService(initial: Partial<BugReportConfig> = {}) {
         const context = { ...baseContext, page: window.location.pathname };
         const submittedAt = new Date().toISOString();
         await config.transport({
+          severity: suggestSeverity(error),
           message: `Automatic report: ${summary}`.slice(
             0,
             config.maxMessageLength
@@ -440,6 +459,7 @@ export function createBugReportService(initial: Partial<BugReportConfig> = {}) {
         ]);
         const c = state.context;
         const result = await config.transport({
+          severity: 'medium',
           message,
           screenshots: { uploaded, application },
           context: {
@@ -460,7 +480,9 @@ export function createBugReportService(initial: Partial<BugReportConfig> = {}) {
             userAgent: navigator.userAgent,
             submittedAt: new Date().toISOString(),
             ...(c.error ? { error: redactUrl(c.error) } : {}),
-            ...(c.exception ? { exception: c.exception } : {}),
+            ...(c.exception
+              ? { exception: c.exception as ExceptionDetails }
+              : {}),
           },
           apiTrace: getApiTrace(config.apiTraceSize),
         });

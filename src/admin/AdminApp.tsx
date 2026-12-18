@@ -11,9 +11,10 @@ import type {
   ReportQuery,
   ReportStatus,
   ReportSummary,
+  Severity,
 } from '../types/bugtypes';
 import { adminApi } from '../hooks/useAdminApi';
-import { ReportDetail, STATUS_LABEL } from './ReportDetail';
+import { ReportDetail, SEVERITY_LABEL, STATUS_LABEL } from './ReportDetail';
 import { timeAgo } from '../shared/format';
 import '../styles/admin.css';
 
@@ -57,12 +58,20 @@ function Row({
           <time dateTime={r.receivedAt}>{timeAgo(r.receivedAt)}</time>
         </span>
         <span className="ad-row-meta">
-          {r.tenantName} · {r.userName || r.userEmail} · {r.page}
+          {r.tenantName} · {r.reporter || r.reporterEmail} · {r.page}
         </span>
         <span className="ad-row-tags">
           <span className={`ad-badge ${r.status}`}>
             {STATUS_LABEL[r.status]}
           </span>
+          <span className={`ad-chip sev-${r.severity}`}>
+            {SEVERITY_LABEL[r.severity]}
+          </span>
+          {r.assignee && (
+            <span className="ad-chip" title="Assignee">
+              {r.assignee}
+            </span>
+          )}
           {r.errorLabel && <span className="ad-chip bad">{r.errorLabel}</span>}
           {r.ticket && (
             <span className="ad-chip">
@@ -109,6 +118,7 @@ export default function AdminApp() {
   const [filters, setFilters] = useState({
     search: '',
     tenantId: '',
+    severity: 'all' as Severity | 'all',
     range: '30d' as NonNullable<ReportQuery['range']>,
     failedOnly: false,
   });
@@ -127,6 +137,7 @@ export default function AdminApp() {
     () => ({
       search,
       tenantId: filters.tenantId || undefined,
+      severity: filters.severity,
       range: filters.range,
       failedOnly: filters.failedOnly,
       status,
@@ -136,6 +147,7 @@ export default function AdminApp() {
     [
       search,
       filters.tenantId,
+      filters.severity,
       filters.range,
       filters.failedOnly,
       status,
@@ -144,7 +156,7 @@ export default function AdminApp() {
   );
   useEffect(() => {
     setPageNo(1);
-  }, [search, filters.tenantId, filters.range, filters.failedOnly, status]);
+  }, [search, filters.tenantId, filters.severity, filters.range, filters.failedOnly, status]);
 
   useEffect(() => {
     let live = true;
@@ -232,6 +244,25 @@ export default function AdminApp() {
                 {data?.tenants.map((t) => (
                   <option key={t.id} value={t.id}>
                     {t.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Severity
+              <select
+                value={filters.severity}
+                onChange={(e) =>
+                  setFilters({
+                    ...filters,
+                    severity: e.target.value as Severity | 'all',
+                  })
+                }
+              >
+                <option value="all">All severities</option>
+                {(Object.keys(SEVERITY_LABEL) as Severity[]).map((s) => (
+                  <option key={s} value={s}>
+                    {SEVERITY_LABEL[s]}
                   </option>
                 ))}
               </select>

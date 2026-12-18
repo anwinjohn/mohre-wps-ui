@@ -380,6 +380,22 @@
   background: rgba(21, 145, 95, 0.14);
   color: var(--ok);
 }
+.ad-chip.sev-low {
+  background: rgba(18, 63, 97, 0.08);
+  color: var(--ink2);
+}
+.ad-chip.sev-medium {
+  background: rgba(28, 155, 239, 0.15);
+  color: #1573b5;
+}
+.ad-chip.sev-high {
+  background: rgba(184, 110, 0, 0.15);
+  color: var(--warn);
+}
+.ad-chip.sev-critical {
+  background: rgba(214, 48, 63, 0.12);
+  color: #b3202f;
+}
 .ad-empty {
   padding: 28px 16px;
   text-align: center;

@@ -1,5 +1,8 @@
 /** Contract shared by the reporting client and the admin panel (mirror this on the backend). */
 
+/** Reporter's severity suggestion. Admins may override it in the detail view. */
+export type Severity = 'low' | 'medium' | 'high' | 'critical';
+
 export interface ScreenshotAsset {
   fileName: string;
   mimeType: string;
@@ -76,6 +79,17 @@ export interface ReportContext {
   error?: string;
 }
 
+/** Acknowledgement returned by POST /bug-reports. */
+export interface BugReportReceipt {
+  id: string;
+  /** Lifecycle status at creation time (always "new" on submission). */
+  status: ReportStatus;
+  receivedAt: string;
+}
+
+/** Admin-facing report lifecycle, managed from the admin panel only. */
+export type ReportStatus = 'new' | 'investigating' | 'ticket_created' | 'resolved';
+
 export interface ApiCall {
   id: string;
   at: string;
@@ -99,6 +113,8 @@ export interface ApiCall {
 
 /** Body POSTed by the client when a user submits a bug report. */
 export interface BugReportSubmission {
+  /** Reporter's severity suggestion; admins re-triage from the admin panel. */
+  severity: Severity;
   message: string;
   screenshots: {
     uploaded: ScreenshotAsset | null;

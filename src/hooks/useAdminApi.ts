@@ -3,7 +3,6 @@ import type {
   BugReportRecord,
   ReportPage,
   ReportQuery,
-  ReportStatus,
   ReportSummary,
   TicketInput,
   TicketRef,
@@ -21,11 +20,13 @@ export function summarize(r: BugReportRecord): ReportSummary {
     id: r.id,
     receivedAt: r.receivedAt,
     status: r.status,
+    severity: r.severity,
     message: r.message,
     tenantId: r.context.tenantId,
     tenantName: r.context.tenantName,
     userName: r.context.userName,
-    userEmail: r.context.userEmail,
+    reporter: r.context.userName,
+    reporterEmail: r.context.userEmail,
     page: r.context.page,
     errorLabel:
       r.context.error ??
@@ -36,6 +37,7 @@ export function summarize(r: BugReportRecord): ReportSummary {
     hasApplicationShot: !!r.screenshots.application,
     apiCalls: r.apiTrace.length,
     failedCalls: failed.length,
+    assignee: r.assignee ?? null,
     ticket: r.ticket,
   };
 }
@@ -52,6 +54,7 @@ export function createMockAdminApi(): AdminLogsApi {
       const base = db.filter(
         (r) =>
           (!q.tenantId || r.context.tenantId === q.tenantId) &&
+          (!q.severity || q.severity === 'all' || r.severity === q.severity) &&
           (!q.range ||
             q.range === 'all' ||
             now - new Date(r.receivedAt).getTime() <= RANGE_MS[q.range]) &&
@@ -103,10 +106,16 @@ export function createMockAdminApi(): AdminLogsApi {
       if (!r) throw new Error('Report not found');
       return structuredClone(r);
     },
-    async updateStatus(id, status) {
+    async updateReport(id, patch): Promise<BugReportRecord> {
       await delay(150);
       const r = db.find((x) => x.id === id);
-      if (r) r.status = status;
+      if (!r) throw new Error('Report not found');
+      if (patch.status !== undefined) r.status = patch.status;
+      if (patch.severity !== undefined) r.severity = patch.severity;
+      if (patch.assignee !== undefined) r.assignee = patch.assignee;
+      if (patch.resolutionNotes !== undefined)
+        r.resolutionNotes = patch.resolutionNotes;
+      return structuredClone(r);
     },
     async createTicket(id, input: TicketInput): Promise<TicketRef> {
       await delay(700);
@@ -125,13 +134,12 @@ export function createMockAdminApi(): AdminLogsApi {
     },
   };
 }
-
 /**
- * Real backend. Suggested endpoints:
- *   GET   {base}/bug-reports?search=&tenantId=&status=&range=&failedOnly=&page=&pageSize=
+ * Real backend against the endpoints documented in docs/bug-report-api.md:
+ *   GET   {base}/bug-reports?q=&tenantId=&status=&severity=&from=&to=&failedOnly=&page=&pageSize=
  *   GET   {base}/bug-reports/:id
- *   PATCH {base}/bug-reports/:id/status    {status}
- *   POST  {base}/bug-reports/:id/ticket    {title, description, priority, includeScreenshots, includeApiTrace}
+ *   PATCH {base}/bug-reports/:id            {status?, assignee?, resolutionNotes?}
+ *   POST  {base}/bug-reports/:id/ticket     {title, description, priority, includeScreenshots, includeApiTrace}
  * The server must enforce admin authorisation, audit-log every view, and call the help-desk itself.
  */
 export function httpAdminApi(
@@ -156,16 +164,28 @@ export function httpAdminApi(
     listReports: (q) =>
       call(
         `/bug-reports?${new URLSearchParams(
-          Object.entries(q)
-            .filter(([, v]) => v !== undefined && v !== '' && v !== false)
+          Object.entries({
+            q: q.search,
+            tenantId: q.tenantId,
+            status: q.status,
+            severity: q.severity,
+            range: q.range,
+            failedOnly: q.failedOnly,
+            page: String(q.page),
+            pageSize: String(q.pageSize),
+          })
+            .filter(
+              ([, v]) =>
+                v !== undefined && v !== '' && v !== false && v !== 'all'
+            )
             .map(([k, v]) => [k, String(v)])
         )}`
       ),
     getReport: (id) => call(`/bug-reports/${encodeURIComponent(id)}`),
-    updateStatus: (id, status) =>
-      call(`/bug-reports/${encodeURIComponent(id)}/status`, {
+    updateReport: (id, patch) =>
+      call(`/bug-reports/${encodeURIComponent(id)}`, {
         method: 'PATCH',
-        body: JSON.stringify({ status }),
+        body: JSON.stringify(patch),
       }),
     createTicket: (id, input) =>
       call(`/bug-reports/${encodeURIComponent(id)}/ticket`, {
@@ -180,11 +200,9 @@ const holder: { api: AdminLogsApi } = { api: createMockAdminApi() };
 export const adminApi: AdminLogsApi = {
   listReports: (q) => holder.api.listReports(q),
   getReport: (id) => holder.api.getReport(id),
-  updateStatus: (id, s) => holder.api.updateStatus(id, s),
+  updateReport: (id, p) => holder.api.updateReport(id, p),
   createTicket: (id, i) => holder.api.createTicket(id, i),
 };
 export const configureAdminApi = (api: AdminLogsApi) => {
   holder.api = api;
 };
-
-export type { ReportStatus };

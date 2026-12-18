@@ -8,7 +8,9 @@ import {
 } from 'lucide-react';
 import type {
   BugReportRecord,
+  ReportPatch,
   ReportStatus,
+  Severity,
   TicketRef,
 } from '../types/bugtypes';
 import { adminApi } from '../hooks/useAdminApi';
@@ -24,6 +26,12 @@ export const STATUS_LABEL: Record<ReportStatus, string> = {
   investigating: 'Investigating',
   ticket_created: 'Ticket created',
   resolved: 'Resolved',
+};
+export const SEVERITY_LABEL: Record<Severity, string> = {
+  low: 'Low',
+  medium: 'Medium',
+  high: 'High',
+  critical: 'Critical',
 };
 type Tab = 'overview' | 'screenshots' | 'api' | 'raw';
 
@@ -74,6 +82,8 @@ export function ReportDetail({
   const [tab, setTab] = useState<Tab>('overview');
   const [ticketOpen, setTicketOpen] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [assigneeDraft, setAssigneeDraft] = useState('');
+  const [notesDraft, setNotesDraft] = useState('');
   const tabs = useRef<HTMLDivElement>(null);
 
   const load = useCallback(() => {
@@ -110,6 +120,7 @@ export function ReportDetail({
     );
 
   const c = report.context;
+  const assignee = report.assignee ?? null;
   const failed = report.apiTrace.filter((x) => x.failed).length;
   const shotCount = [
     report.screenshots.uploaded,
@@ -146,18 +157,21 @@ export function ReportDetail({
     );
   };
 
-  const changeStatus = async (s: Exclude<ReportStatus, 'ticket_created'>) => {
+  const change = async (patch: ReportPatch) => {
     setSaving(true);
     try {
-      await adminApi.updateStatus(report.id, s);
-      setReport({ ...report, status: s });
+      const updated = await adminApi.updateReport(report.id, patch);
+      setReport(updated);
+      setNotesDraft(updated.resolutionNotes ?? '');
       onChanged();
     } catch {
-      notify.error("Couldn't update the status.", { reportable: false });
+      notify.error("Couldn't update the report.", { reportable: false });
     } finally {
       setSaving(false);
     }
   };
+  const changeStatus = (s: Exclude<ReportStatus, 'ticket_created'>) =>
+    change(s === 'resolved' ? { status: s, resolutionNotes: notesDraft || undefined } : { status: s });
   const onTicket = (t: TicketRef) => {
     setReport({ ...report, status: 'ticket_created', ticket: t });
     setTicketOpen(false);
@@ -175,6 +189,36 @@ export function ReportDetail({
         </p>
         <h2>{report.message}</h2>
         <div className="ad-detail-actions">
+          <label className="ad-status-select">
+            Severity
+            <select
+              value={report.severity}
+              disabled={saving}
+              onChange={(e) =>
+                void change({ severity: e.target.value as Severity })
+              }
+            >
+              {Object.entries(SEVERITY_LABEL).map(([id, label]) => (
+                <option key={id} value={id}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="ad-status-select">
+            Assignee
+            <input
+              type="text"
+              value={assigneeDraft || (assignee ?? '')}
+              placeholder="Unassigned"
+              disabled={saving}
+              onChange={(e) => setAssigneeDraft(e.target.value)}
+              onBlur={() => {
+                const v = assigneeDraft.trim() || null;
+                if (v !== assignee) void change({ assignee: v });
+              }}
+            />
+          </label>
           <label className="ad-status-select">
             Status
             <select
@@ -258,6 +302,23 @@ export function ReportDetail({
               <h3>User message</h3>
               <p>{report.message}</p>
             </section>
+            {report.status === 'resolved' && (
+              <section className="ad-msg">
+                <h3>Resolution notes</h3>
+                <textarea
+                  value={notesDraft || (report.resolutionNotes ?? '')}
+                  placeholder="How this was resolved (stored with the report)…"
+                  rows={3}
+                  disabled={saving}
+                  onChange={(e) => setNotesDraft(e.target.value)}
+                  onBlur={() => {
+                    const v = notesDraft.trim();
+                    if (v !== (report.resolutionNotes ?? ''))
+                      void change({ resolutionNotes: v || undefined });
+                  }}
+                />
+              </section>
+            )}
             {c.error && (
               <section className="ad-errbox">
                 <h3>Error that triggered the report</h3>

@@ -79,6 +79,8 @@ const T1 = { id: 't-1', name: 'Al Rostamani International Exchange' };
 const T2 = { id: 't-2', name: 'ABC Trading LLC' };
 const T3 = { id: 't-3', name: 'Gulf Logistics FZE' };
 
+const CLIENT_ID = 'mock-client';
+
 function ctx(
   over: Partial<ReportContext> &
     Pick<
@@ -101,6 +103,7 @@ function ctx(
     environment: 'mock',
     diagnostics: MOCK_DIAGNOSTICS,
     client,
+    clientId: CLIENT_ID,
     url: `https://portal.example.ae${over.page}`,
     userAgent: UA[ua],
     ...over,
@@ -152,10 +155,18 @@ export function buildMockReports(): BugReportRecord[] {
     x: Omit<BugReportRecord, 'id' | 'ticket'> & {
       ticket?: BugReportRecord['ticket'];
     }
-  ) => r.push({ id: `BUG-${1040 + r.length}`, ticket: null, ...x });
+  ) =>
+    r.push({
+      id: `BUG-${1040 + r.length}`,
+      ticket: null,
+      assignee: null,
+      resolutionNotes: null,
+      ...x,
+    });
 
   add({
     status: 'new',
+    severity: 'critical',
     receivedAt: ago(6),
     message:
       "Dashboard keeps showing 'Failed to load WPS data'. I tried refreshing 3 times.",
@@ -225,6 +236,7 @@ export function buildMockReports(): BugReportRecord[] {
 
   add({
     status: 'investigating',
+    severity: 'medium',
     receivedAt: ago(48),
     message:
       "Payroll upload for October rejected but I don't see which employee is wrong.",
@@ -288,6 +300,7 @@ export function buildMockReports(): BugReportRecord[] {
 
   add({
     status: 'ticket_created',
+    severity: 'high',
     receivedAt: ago(190),
     message: 'Employee list shows 0 wages for everyone since this morning.',
     screenshots: {
@@ -352,6 +365,7 @@ export function buildMockReports(): BugReportRecord[] {
 
   add({
     status: 'new',
+    severity: 'low',
     receivedAt: ago(320),
     message: 'Cannot verify establishment, says not found.',
     screenshots: { uploaded: null, application: null },
@@ -391,7 +405,10 @@ export function buildMockReports(): BugReportRecord[] {
 
   add({
     status: 'resolved',
+    severity: 'high',
     receivedAt: ago(60 * 26),
+    resolutionNotes:
+      'Upstream WPS gateway was restarting; traffic restored after failover. Verified with the reporter.',
     message: 'WPS status page was blank.',
     screenshots: {
       uploaded: null,
@@ -435,6 +452,7 @@ export function buildMockReports(): BugReportRecord[] {
 
   add({
     status: 'investigating',
+    severity: 'medium',
     receivedAt: ago(60 * 52),
     message: 'Download of salary report gives an empty file.',
     screenshots: {
