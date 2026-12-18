@@ -28,29 +28,8 @@ export type DashboardData = {
 
 export type Role = 'admin' | 'manager' | 'viewer';
 
-export interface TenantMembership {
-  tenantId: string;
-  name: string;
-  role: Role;
-}
-
-export interface AppUser {
+export type AppUser = {
   id: string;
   email: string;
   name: string;
-}
-
-export type AuthStatus = 'loading' | 'authed' | 'anon';
-
-export interface AuthContextValue {
-  status: AuthStatus;
-  user: AppUser | null;
-  tenants: TenantMembership[];
-  tenantId: string | null;
-  activeTenant: TenantMembership | null;
-  switchTenant: (tenantId: string) => void;
-  signOut: () => Promise<void>;
-  refreshTenants: () => Promise<void>;
-  signIn: (email: string, password: string) => Promise<void>;
-  signUp: (name: string, email: string, password: string) => Promise<void>;
-}
+};

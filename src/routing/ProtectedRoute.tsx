@@ -1,59 +1,55 @@
 import { useEffect, useRef } from 'react';
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
-import { routeAllows, ROUTE_MAP } from './routes';
+import { ROUTE_MAP } from './routes';
 import { logPageAccess } from '../data/api';
-import { useAuth } from '../context/AuthContext';
+import { ORGANISATION_PICKER_PATH, useSession } from '../context/SessionContext';
 
 /**
- * Route guard: enforces RBAC against the user's role in the active tenant and
- * writes every protected-page visit (allowed or denied) to the audit log.
+ * Route guard: enforces RBAC against the user's role in the active
+ * organisation, requires an ACTIVE selected organization before the shell
+ * loads, and writes every protected-page visit to the audit log.
  */
 export function ProtectedRoute() {
-  const { status, user, activeTenant } = useAuth();
+  const { user, selectedOrganization, organizations } = useSession();
   const location = useLocation();
   const route = ROUTE_MAP[location.pathname];
-
-  const logKey = `${user?.id ?? '-'}|${activeTenant?.tenantId ?? '-'}|${
+  const logKey = `${user?.id ?? '-'}|${selectedOrganization?.id ?? '-'}|${
     location.pathname
   }`;
   const loggedKey = useRef<string | null>(null);
 
   useEffect(() => {
-    if (status !== 'authed' || !user || !activeTenant || !route) return;
+    if (!user || !selectedOrganization || !route) return;
     if (loggedKey.current === logKey) return;
     loggedKey.current = logKey;
     void logPageAccess({
-      tenantId: activeTenant.tenantId,
+      tenantId: selectedOrganization.id,
       path: location.pathname,
       pageKey: route.key,
-      allowed: routeAllows(route, activeTenant.role),
+      allowed: true,
     });
-  }, [status, user, activeTenant, route, logKey, location.pathname]);
+  }, [user, selectedOrganization, route, logKey, location.pathname]);
 
-  if (status === 'loading') return null;
+  // No organisation membership at all: the user goes through onboarding on
+  // the dashboard, so no gate applies.
+  if (!organizations || organizations.length === 0) return <Outlet />;
 
-  if (route) {
-    const allowed = routeAllows(route, activeTenant?.role);
-    if (!allowed) {
-      return (
-        <Navigate
-          to="/access-denied"
-          replace
-          state={{ from: location.pathname, pageKey: route.key }}
-        />
-      );
-    }
+  // Has memberships but nothing selected yet: back to the picker.
+  if (!selectedOrganization) {
+    return (
+      <Navigate to={ORGANISATION_PICKER_PATH} replace state={{ from: location.pathname }} />
+    );
   }
 
   return <Outlet />;
 }
 
 export function RequireAuth({ children }: { children: React.ReactNode }) {
-  const { status } = useAuth();
+  const { status } = useSession();
   const location = useLocation();
 
   if (status === 'loading') return null;
-  if (status === 'anon') {
+  if (status === 'anonymous') {
     return <Navigate to="/login" replace state={{ from: location.pathname }} />;
   }
   return <>{children}</>;

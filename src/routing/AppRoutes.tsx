@@ -2,12 +2,13 @@ import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { useEffect, Suspense } from 'react';
 import { ROUTES, ROUTE_MAP, HOME_PATH } from './routes';
 import { ProtectedRoute, RequireAuth } from './ProtectedRoute';
-import { useAuth } from '../context/AuthContext';
+import { ORGANISATION_PICKER_PATH, useSession } from '../context/SessionContext';
 import { AppLayout } from '../components/layout/AppLayout';
 import { useShellSession } from '../hooks/useShellSession';
 import bannerImage from '../assets/header_banner.webp';
 import LoginPage from '../pages/Login';
 import AccessDenied from '../pages/AccessDenied';
+import { OrganisationPickerScreen } from '../pages/OrganisationPickerScreen';
 
 function RouteAnnouncer() {
   const location = useLocation();
@@ -29,25 +30,30 @@ function PageFallback() {
   );
 }
 
+function LoadingScreen() {
+  return (
+    <div className="flex min-h-screen items-center justify-center bg-slate-50">
+      <span className="spinner" aria-hidden="true" />
+      <span className="sr-only">Loading…</span>
+    </div>
+  );
+}
+
 /**
  * Persistent authenticated shell: AppLayout mounts once and only the routed
  * page swaps beneath it, so the sidebar/header keep their state across
- * navigation. The Dashboard supplies the hero banner treatment; every other
- * page renders in the plain top bar.
+ * navigation. While memberships exist but no ACTIVE organisation is selected,
+ * every path resolves to the organisation picker instead of the shell.
  */
-export default function AppRoutes({
-  authenticated,
-  keyPath,
-}: {
-  authenticated: boolean;
-  keyPath: string;
-}) {
-  const { activeTenant } = useAuth();
+export default function AppRoutes({ keyPath }: { keyPath: string }) {
+  const { status, organizations, selectedOrganization } = useSession();
   const shell = useShellSession();
   const route = ROUTE_MAP[keyPath];
   const isDashboard = route?.key === 'dashboard';
 
-  if (!authenticated) {
+  if (status === 'loading') return <LoadingScreen />;
+
+  if (status === 'anonymous') {
     return (
       <Suspense fallback={<PageFallback />}>
         <Routes>
@@ -59,12 +65,33 @@ export default function AppRoutes({
     );
   }
 
+  // Memberships exist but nothing is selected yet (single non-ACTIVE org, or
+  // several orgs with no ACTIVE default chosen): gate everything behind the
+  // picker. Users with zero organisations skip this and onboard on the
+  // dashboard instead.
+  const needsPicker =
+    (organizations?.length ?? 0) > 0 && !selectedOrganization;
+
+  if (needsPicker) {
+    return (
+      <Suspense fallback={<PageFallback />}>
+        <Routes>
+          <Route
+            path={ORGANISATION_PICKER_PATH}
+            element={<OrganisationPickerScreen />}
+          />
+          <Route path="*" element={<Navigate to={ORGANISATION_PICKER_PATH} replace />} />
+        </Routes>
+      </Suspense>
+    );
+  }
+
   return (
     <AppLayout
       session={shell.session}
       tenant={shell.tenant}
-      onSwitchTenant={shell.switchTenant}
-      onSignOut={shell.signOut}
+      onSwitchTenant={(id) => void shell.switchTenant(id)}
+      onSignOut={() => void shell.signOut()}
       activeNav={route?.key ?? ''}
       onNavigate={() => {
         /* Active state is driven by the router's NavLink matching. */
@@ -95,12 +122,7 @@ export default function AppRoutes({
               <Route key={r.key} path={r.path} element={<r.element />} />
             ))}
           </Route>
-          <Route
-            path="*"
-            element={
-              <Navigate to={activeTenant ? HOME_PATH : '/login'} replace />
-            }
-          />
+          <Route path="*" element={<Navigate to={HOME_PATH} replace />} />
         </Routes>
       </Suspense>
     </AppLayout>

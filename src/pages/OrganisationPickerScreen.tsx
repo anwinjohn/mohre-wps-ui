@@ -1,4 +1,4 @@
-import { useMemo, useState, type KeyboardEvent } from 'react';
+import { useMemo, useState } from 'react';
 import {
   Building,
   Check,
@@ -18,10 +18,9 @@ const SEARCH_THRESHOLD = 5;
 const AVATAR_TINTS = [
   'from-sky-500 to-blue-600',
   'from-teal-500 to-emerald-600',
-  'from-violet-500 to-indigo-600',
+  'from-cyan-500 to-sky-600',
   'from-amber-500 to-orange-600',
   'from-rose-500 to-pink-600',
-  'from-cyan-500 to-sky-600',
 ];
 
 function tintFor(id: string) {
@@ -37,46 +36,69 @@ function initials(name: string) {
   return (parts[0][0] + parts[1][0]).toUpperCase();
 }
 
-/* Post-login gate: the user picks the organisation to work in before the
-   app loads. The chosen org is bound into the session's org-scoped token
-   (token exchange), so every API call carries it. Single-membership users
-   are routed here only if the auto-selected org is somehow missing. */
-export function OrganisationPickerScreen() {
-  const {
-    user,
-    memberOrganisations,
-    activeOrganisationId,
-    switchOrganisation,
-    signOut,
-  } = useSession();
-  const [busyId, setBusyId] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [query, setQuery] = useState('');
+/** Status badge colour treatment. ACTIVE = usable; everything else = blocked. */
+function statusTone(status: string): string {
+  switch (status) {
+    case 'ACTIVE':
+      return 'bg-emerald-50 text-emerald-700 border-emerald-200';
+    case 'PENDING':
+      return 'bg-amber-50 text-amber-700 border-amber-200';
+    case 'SUSPENDED':
+      return 'bg-rose-50 text-rose-700 border-rose-200';
+    default:
+      return 'bg-slate-100 text-slate-600 border-slate-200';
+  }
+}
 
-  const showSearch = memberOrganisations.length > SEARCH_THRESHOLD;
+/**
+ * Post-login gate: the user picks the organisation to work in before the
+ * dashboard loads. Only status === 'ACTIVE' organisations are selectable;
+ * non-ACTIVE memberships are shown with their status and stay disabled.
+ */
+export function OrganisationPickerScreen() {
+  const { user, organizations, selectedOrganization, selectOrganization, signOut } =
+    useSession();
+  const [query, setQuery] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [pendingId, setPendingId] = useState<string | null>(
+    selectedOrganization?.id ?? null
+  );
+
+  const orgs = organizations ?? [];
+
+  const pending = useMemo(
+    () => orgs.find((o) => o.id === pendingId) ?? null,
+    [orgs, pendingId]
+  );
+
+  const hasDefaultActive = useMemo(
+    () => orgs.some((o) => o.isDefault && o.status === 'ACTIVE'),
+    [orgs]
+  );
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return memberOrganisations;
-    return memberOrganisations.filter((o) => o.name.toLowerCase().includes(q));
-  }, [memberOrganisations, query]);
+    if (!q) return orgs;
+    return orgs.filter(
+      (o) =>
+        o.name.toLowerCase().includes(q) || o.code.toLowerCase().includes(q)
+    );
+  }, [orgs, query]);
 
-  async function choose(orgId: string) {
-    if (busyId) return;
-    setBusyId(orgId);
+  const canProceed = pending !== null && pending.status === 'ACTIVE';
+
+  async function proceed() {
+    if (!pending || saving) return;
+    setSaving(true);
     setError(null);
     try {
-      await switchOrganisation(orgId);
+      await selectOrganization(pending);
+      // Routing to the dashboard is handled by the route guard once the
+      // session carries a selected ACTIVE organisation.
     } catch {
-      setError('Could not enter that organisation. Please try again.');
-      setBusyId(null);
-    }
-  }
-
-  function onSearchKey(e: KeyboardEvent<HTMLInputElement>) {
-    if (e.key === 'Enter' && filtered.length > 0) {
-      e.preventDefault();
-      void choose(filtered[0].id);
+      setError('Could not save that organisation. Please try again.');
+      setSaving(false);
     }
   }
 
@@ -116,7 +138,7 @@ export function OrganisationPickerScreen() {
             <NotebookPen className="w-4 h-4 text-white" />
           </div>
           <span className="font-display font-bold text-slate-900">
-            Surveyforge
+            Payroll Connect
           </span>
         </div>
 
@@ -150,8 +172,8 @@ export function OrganisationPickerScreen() {
               Choose your workspace
             </h1>
             <p className="mt-2 text-[15px] text-slate-500 max-w-md mx-auto">
-              Your permissions, Payroll & MoHRE services, data are scoped to the
-              organisation you pick. You can switch any time.
+              Your permissions, payroll and MoHRE services, and data are scoped
+              to the organisation you pick. You can switch any time.
             </p>
           </div>
 
@@ -165,15 +187,14 @@ export function OrganisationPickerScreen() {
               )}
             </div>
 
-            {showSearch && (
+            {showSearch(orgs.length) && (
               <div className="relative mb-3">
                 <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none" />
                 <input
                   type="search"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
-                  onKeyDown={onSearchKey}
-                  placeholder={`Search ${memberOrganisations.length} organisations…`}
+                  placeholder={`Search ${orgs.length} organisations…`}
                   aria-label="Search organisations"
                   autoFocus
                   className="w-full h-11 rounded-xl border border-slate-200 bg-slate-50 pl-11 pr-4 text-sm text-slate-900 placeholder:text-slate-400
@@ -182,16 +203,16 @@ export function OrganisationPickerScreen() {
               </div>
             )}
 
-            {memberOrganisations.length === 0 ? (
+            {orgs.length === 0 ? (
               <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/60 px-6 py-10 text-center">
                 <div className="w-12 h-12 mx-auto rounded-2xl bg-white border border-slate-200 flex items-center justify-center">
                   <Building className="w-6 h-6 text-slate-300" />
                 </div>
                 <p className="mt-3 text-sm font-semibold text-slate-800">
-                  No organisation membership
+                  No organisation linked yet
                 </p>
                 <p className="text-sm text-slate-500 mt-1">
-                  Ask an administrator to add you to an organisation.
+                  Submit an organisation onboarding request to get started.
                 </p>
               </div>
             ) : filtered.length === 0 ? (
@@ -205,24 +226,33 @@ export function OrganisationPickerScreen() {
               </div>
             ) : (
               <ul
-                className={`space-y-1.5 ${showSearch ? 'max-h-[360px] overflow-y-auto pr-1' : ''}`}
+                className={`space-y-1.5 ${
+                  showSearch(orgs.length)
+                    ? 'max-h-[360px] overflow-y-auto pr-1'
+                    : ''
+                }`}
               >
                 {filtered.map((org) => {
-                  const isActive = activeOrganisationId === org.id;
-                  const isBusy = busyId === org.id;
+                  const active = pending?.id === org.id;
+                  const selectable = org.status === 'ACTIVE';
                   return (
                     <li key={org.id}>
                       <button
-                        onClick={() => void choose(org.id)}
-                        disabled={busyId !== null}
-                        aria-current={isActive ? 'true' : undefined}
+                        type="button"
+                        onClick={() =>
+                          selectable && setPendingId(org.id)
+                        }
+                        disabled={!selectable}
+                        aria-pressed={active}
                         className={`group w-full flex items-center gap-4 rounded-2xl border px-4 py-3.5 text-left transition
                           focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-sky-500/20
-                          disabled:cursor-not-allowed ${busyId !== null && !isBusy ? 'opacity-50' : ''}
+                          ${selectable ? 'cursor-pointer' : 'cursor-not-allowed opacity-60'}
                           ${
-                            isActive
+                            active
                               ? 'border-sky-400 bg-sky-50/70'
-                              : 'border-transparent hover:border-slate-200 hover:bg-slate-50'
+                              : selectable
+                                ? 'border-transparent hover:border-slate-200 hover:bg-slate-50'
+                                : 'border-transparent bg-slate-50/40'
                           }`}
                       >
                         <span
@@ -233,24 +263,25 @@ export function OrganisationPickerScreen() {
                         </span>
                         <span className="flex-1 min-w-0">
                           <span className="block text-[15px] font-semibold text-slate-900 truncate">
-                            {org.name}
+                            {org.code} — {org.name}
                           </span>
-                          <span className="block text-xs text-slate-500 mt-0.5">
-                            {isBusy
-                              ? 'Entering workspace…'
-                              : isActive
-                                ? 'Currently selected'
-                                : 'Open workspace'}
+                          <span
+                            className={`mt-1 inline-flex items-center rounded-full border px-2 py-0.5 text-[10.5px] font-semibold uppercase tracking-wide ${statusTone(org.status)}`}
+                          >
+                            {org.status}
                           </span>
                         </span>
-                        {isBusy ? (
-                          <Loader2 className="w-5 h-5 animate-spin text-sky-500 flex-shrink-0" />
-                        ) : isActive ? (
+                        {active ? (
                           <span className="w-6 h-6 rounded-full bg-sky-500 flex items-center justify-center flex-shrink-0">
                             <Check className="w-3.5 h-3.5 text-white" />
                           </span>
-                        ) : (
+                        ) : selectable ? (
                           <ChevronRight className="w-5 h-5 text-slate-300 flex-shrink-0 transition group-hover:text-sky-500 group-hover:translate-x-0.5" />
+                        ) : (
+                          <Lock
+                            className="w-4 h-4 text-slate-300 flex-shrink-0"
+                            aria-label={`${org.status} — unavailable`}
+                          />
                         )}
                       </button>
                     </li>
@@ -258,9 +289,35 @@ export function OrganisationPickerScreen() {
                 })}
               </ul>
             )}
+
+            {hasDefaultActive && (
+              <p className="mt-3 px-2 text-xs text-slate-400">
+                Your default organisation is pre-selected. You can change it
+                before continuing.
+              </p>
+            )}
           </div>
 
-          <p className="mt-5 flex items-center justify-center gap-1.5 text-xs text-slate-400">
+          <button
+            type="button"
+            disabled={!canProceed || saving}
+            onClick={() => void proceed()}
+            className="mt-5 w-full h-12 rounded-xl bg-slate-900 text-white text-sm font-semibold
+                       hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed transition
+                       flex items-center justify-center gap-2"
+          >
+            {saving ? (
+              <>
+                <Loader2 className="w-4 h-4 animate-spin" /> Saving…
+              </>
+            ) : (
+              <>
+                Continue to Dashboard <ChevronRight className="w-4 h-4" />
+              </>
+            )}
+          </button>
+
+          <p className="mt-4 flex items-center justify-center gap-1.5 text-xs text-slate-400">
             <Lock className="w-3 h-3" /> Access is enforced per organisation on
             every request.
           </p>
@@ -268,4 +325,8 @@ export function OrganisationPickerScreen() {
       </main>
     </div>
   );
+}
+
+function showSearch(count: number): boolean {
+  return count > SEARCH_THRESHOLD;
 }

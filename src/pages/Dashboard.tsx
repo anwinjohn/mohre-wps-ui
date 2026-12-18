@@ -19,9 +19,11 @@ import {
   Info,
   LayoutGrid,
   BadgeCheck,
+  Building2,
 } from 'lucide-react';
 import { fetchDashboard } from '../data/data';
 import type { DashboardData } from '../types/session';
+import { useSession } from '../context/SessionContext';
 import '../styles/dashboard.css';
 
 const SERVICES = [
@@ -503,16 +505,51 @@ function Skeleton() {
     </div>
   );
 }
+function OnboardingBanner() {
+  return (
+    <section
+      className="d-card"
+      aria-labelledby="onb-h"
+      style={{
+        border: '1px dashed #94a3b8',
+        background: '#f8fafc',
+        padding: '24px',
+      }}
+    >
+      <h2 id="onb-h" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+        <Building2 aria-hidden="true" /> Finish setting up your organisation
+      </h2>
+      <p style={{ marginTop: 8, color: '#475569', maxWidth: 640 }}>
+        Your account is not linked to an organisation yet. Submit an
+        organisation onboarding request to unlock payroll, WPS and MOHRE
+        services.
+      </p>
+      <button
+        type="button"
+        className="d-learn"
+        style={{ marginTop: 14 }}
+      >
+        Start onboarding <ArrowRight aria-hidden="true" />
+      </button>
+    </section>
+  );
+}
+
 export default function Dashboard() {
+  const { organizations, selectedOrganization } = useSession();
+  const hasOrganizations = (organizations?.length ?? 0) > 0;
   const [data, setData] = useState<DashboardData | null>(null);
   const [error, setError] = useState('');
   const [retry, setRetry] = useState(0);
 
   useEffect(() => {
+    // No organisation selected yet (onboarding): skip the org-scoped fetch
+    // entirely instead of querying with a blank tenant id.
+    if (!selectedOrganization) return;
     let cancelled = false;
     setData(null);
     setError('');
-    fetchDashboard('abc')
+    fetchDashboard(selectedOrganization.id)
       .then((d) => !cancelled && setData(d))
       .catch(
         () =>
@@ -521,10 +558,19 @@ export default function Dashboard() {
     return () => {
       cancelled = true;
     };
-  }, [retry]);
+  }, [retry, selectedOrganization]);
+
+  if (!hasOrganizations) {
+    return <OnboardingBanner />;
+  }
 
   return (
     <>
+      {!selectedOrganization && (
+        <p className="d-error" role="status">
+          Select an organisation to load its dashboard data.
+        </p>
+      )}
       {error && (
         <p className="d-error" role="alert">
           {error}{' '}

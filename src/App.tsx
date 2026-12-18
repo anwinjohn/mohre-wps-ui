@@ -1,17 +1,16 @@
 import { useEffect, useState } from 'react';
 import { BrowserRouter, useLocation } from 'react-router-dom';
-import { AuthProvider, useAuth } from './context/AuthContext';
+import { SessionProvider } from './context/SessionContext';
 import { RbacProvider } from './context/RbacContext';
 import AppRoutes from './routing/AppRoutes';
 import {
   initializeClientAuthentication,
   retryClientAuthentication,
 } from './services/apiClient';
-import { OrganisationPickerScreen } from '../src/pages/OrganisationPickerScreen';
 
 type ClientAuthStatus = 'pending' | 'ready' | 'failed';
 
-function RoutedApp({ authenticated }: { authenticated: boolean }) {
+function RoutedApp() {
   const location = useLocation();
   const [authStatus, setAuthStatus] = useState<ClientAuthStatus>('pending');
 
@@ -67,38 +66,23 @@ function RoutedApp({ authenticated }: { authenticated: boolean }) {
     );
   }
 
-  return (
-    <AppRoutes authenticated={authenticated} keyPath={location.pathname} />
-  );
+  return <AppRoutes keyPath={location.pathname} />;
 }
 
 function Shell() {
-  const { status, activeTenant } = useAuth();
-
-  if (status === 'loading') {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-slate-50">
-        <span className="spinner" aria-hidden="true" />
-        <span className="sr-only">Loading…</span>
-      </div>
-    );
-  }
-
-  const isAuthedArea = status === 'authed' && Boolean(activeTenant);
-
   return (
     <BrowserRouter>
-      <RoutedApp authenticated={isAuthedArea} />
+      <RoutedApp />
     </BrowserRouter>
   );
 }
 
 export default function App() {
   return (
-    <AuthProvider>
+    <SessionProvider>
       <RbacProvider>
         <Shell />
       </RbacProvider>
-    </AuthProvider>
+    </SessionProvider>
   );
 }

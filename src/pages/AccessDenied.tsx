@@ -1,13 +1,13 @@
 import { Link, useLocation } from 'react-router-dom';
 import { ShieldAlert } from 'lucide-react';
 import { ROUTE_MAP } from '../routing/routes';
-import { useAuth } from '../context/AuthContext';
+import { useSession } from '../context/SessionContext';
 
 export default function AccessDenied() {
   const location = useLocation();
   const state = location.state as { from?: string } | null;
   const route = state?.from ? ROUTE_MAP[state.from] : undefined;
-  const { activeTenant } = useAuth();
+  const { user, selectedOrganization } = useSession();
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-slate-50 px-4">
@@ -24,9 +24,9 @@ export default function AccessDenied() {
               The <strong className="text-slate-700">{route.label}</strong> area
               requires a higher role than your current{' '}
               <strong className="capitalize text-slate-700">
-                {activeTenant?.role ?? 'unknown'}
+                {user?.role ?? 'unknown'}
               </strong>{' '}
-              role in {activeTenant?.name ?? 'this organisation'}.
+              role in {selectedOrganization?.name ?? 'this organisation'}.
             </>
           ) : (
             'You do not have permission to open this page.'

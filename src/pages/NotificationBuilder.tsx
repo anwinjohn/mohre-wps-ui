@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Mail, MessageSquare, Plus, Pencil, Trash2, Eye, Save } from 'lucide-react';
-import { useAuth } from '../context/AuthContext';
+import { useSession } from '../context/SessionContext';
 import {
   ConfirmDialog,
   EmptyState,
@@ -120,9 +120,9 @@ function EmailPreview({ html, title }: { html: string; title: string }) {
 }
 
 export default function NotificationBuilder() {
-  const { activeTenant } = useAuth();
-  const tenantId = activeTenant?.tenantId ?? '';
-  const canManage = activeTenant?.role === 'admin';
+  const { user, selectedOrganization } = useSession();
+  const tenantId = selectedOrganization?.id ?? '';
+  const canManage = user?.role === 'admin' || Boolean(user?.isPortalAdmin);
   const [templates, setTemplates] = useState<NotificationTemplate[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');

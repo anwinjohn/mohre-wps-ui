@@ -62,6 +62,7 @@ import {
   ACTION_GROUPS,
   PERMISSION_ACTIONS,
   type MenuItem,
+  type PermissionAction,
   type Role,
   type RoleInput,
 } from '../types/rbac';
@@ -539,7 +540,7 @@ function PermissionMatrix({
   );
   const granted = Object.values(grants).reduce((n, a) => n + a.length, 0);
 
-  const supports = (m: MenuItem, actionId: string) =>
+  const supports = (m: MenuItem, actionId: PermissionAction) =>
     supportedOf(m).includes(actionId) && !isRoleLocked(getMenuLock(m, menus));
 
   const renderRow = (menu: MenuItem, depth: 0 | 1, node?: TreeNode) => {

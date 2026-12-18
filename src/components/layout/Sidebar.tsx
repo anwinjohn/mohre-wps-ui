@@ -1,7 +1,8 @@
 import { NavLink } from 'react-router-dom';
 import { X } from 'lucide-react';
 import { ROUTES, routeAllows } from '../../routing/routes';
-import { useAuth } from '../../context/AuthContext';
+import { useSession } from '../../context/SessionContext';
+import type { Role } from '../../types/session';
 import { Logo } from './Logo';
 
 export interface SidebarProps {
@@ -20,7 +21,11 @@ export function Sidebar({
   onSelect,
   unreadCount,
 }: SidebarProps) {
-  const { activeTenant } = useAuth();
+  const { user } = useSession();
+  const role: Role | undefined =
+    user?.role === 'admin' || user?.role === 'manager' || user?.role === 'viewer'
+      ? user.role
+      : undefined;
   return (
     <>
       <div
@@ -48,7 +53,7 @@ export function Sidebar({
           </div>
           <ul>
             {ROUTES.filter((route) =>
-              routeAllows(route, activeTenant?.role)
+              routeAllows(route, role)
             ).map(({ key, path, label, icon: Icon, badge: routeBadge }) => {
               const badge =
                 key === 'notifications' ? unreadCount : (routeBadge ?? 0);

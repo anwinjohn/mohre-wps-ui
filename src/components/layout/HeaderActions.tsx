@@ -13,6 +13,7 @@ const initials = (name: string) =>
   name
     .split(' ')
     .map((p) => p[0])
+    .filter(Boolean)
     .slice(0, 2)
     .join('')
     .toUpperCase();
@@ -20,7 +21,8 @@ const initials = (name: string) =>
 /* ---------------- organisation switcher ---------------- */
 interface TenantMenuProps {
   session: Session;
-  tenant: Tenant;
+  /** Null in the onboarding state (no selected organisation yet). */
+  tenant: Tenant | null;
   open: boolean;
   onToggle: () => void;
   onClose: () => void;
@@ -87,10 +89,10 @@ function TenantMenu({
         onClick={onToggle}
       >
         <span className="d-avatar" aria-hidden="true">
-          {initials(session.user.name)}
+          {initials(session.user.name) || 'U'}
         </span>
         <span className="d-user-text">
-          <strong>{tenant.name}</strong>
+          <strong>{tenant?.name ?? 'No organisation'}</strong>
           <small>Corporate Portal</small>
         </span>
         <ChevronDown aria-hidden="true" />
@@ -108,7 +110,7 @@ function TenantMenu({
               key={t.id}
               type="button"
               role="menuitemradio"
-              aria-checked={t.id === tenant.id}
+              aria-checked={t.id === tenant?.id}
               onClick={() => {
                 onSwitch(t.id);
                 close(true);
@@ -119,7 +121,7 @@ function TenantMenu({
                 {t.name}
                 <small>{t.role}</small>
               </span>
-              {t.id === tenant.id && (
+              {t.id === tenant?.id && (
                 <Check aria-hidden="true" className="d-check" />
               )}
             </button>
@@ -198,7 +200,8 @@ function NotificationMenu({
 /* ---------------- public component ---------------- */
 export interface HeaderActionsProps {
   session: Session;
-  tenant: Tenant;
+  /** Null in the onboarding state (no selected organisation yet). */
+  tenant: Tenant | null;
   onSwitchTenant: (id: string) => void;
   onSignOut: () => void;
   notifications: AppNotification[];

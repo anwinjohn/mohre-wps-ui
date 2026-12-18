@@ -12,7 +12,8 @@ import '../../styles/shell.css'; // must load after dashboard.css
 
 export interface AppLayoutProps {
   session: Session;
-  tenant: Tenant;
+  /** Null in the onboarding state (no selected organisation yet). */
+  tenant: Tenant | null;
   onSwitchTenant: (id: string) => void;
   onSignOut: () => void;
   activeNav: string;

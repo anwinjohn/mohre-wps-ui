@@ -9,13 +9,14 @@ import { apiClient, type ApiResponse } from './apiClient';
 const BASE = '/notifications/templates';
 
 export class NotificationBuilderApiError extends Error {
-  constructor(
-    message: string,
-    readonly status: number,
-    readonly body?: unknown
-  ) {
+  readonly status: number;
+  readonly body?: unknown;
+
+  constructor(message: string, status: number, body?: unknown) {
     super(message);
     this.name = 'NotificationBuilderApiError';
+    this.status = status;
+    this.body = body;
   }
 }
 

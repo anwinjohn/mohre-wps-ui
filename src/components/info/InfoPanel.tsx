@@ -1,6 +1,5 @@
 import backgroundImage from '../../assets/hero_db_bc.png';
 import { services, trust } from '../../content/landing';
-import MinistryLockup from './MinistryLockup';
 import { ChromaticTextReveal } from './ChromaticTextReveal';
 
 export default function InfoPanel() {
@@ -9,7 +8,7 @@ export default function InfoPanel() {
       className="info-side"
       style={{ backgroundImage: `url(${backgroundImage})` }}
     >
-      {/* <MinistryLockup /> */}
+      {/* Ministry lockup intentionally hidden on the login splash. */}
       <div className="info-shade" />
       <div className="info-content">
         <div className="hero-copy">

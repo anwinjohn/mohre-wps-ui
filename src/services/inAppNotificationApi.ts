@@ -9,7 +9,7 @@ import type {
   InAppNotificationCategory,
   InAppNotificationEvent,
   UnreadCountSnapshot,
-} from '@/types/inAppNotifications';
+} from '../types/inAppNotifications';
 
 /* In-app notification centre. Tries the real REST endpoints first and
    falls back to a localStorage-backed store per (org, user) when the
@@ -181,13 +181,15 @@ export const inAppNotificationApi = {
     userId: string
   ): Promise<InAppNotification[]> {
     return tryLive(
-      () =>
-        apiClient.get<InAppNotification[]>(
-          IN_APP_NOTIFICATION_ENDPOINTS.pending,
-          {
-            query: { organisationId, userId },
-          }
-        ),
+      async () =>
+        (
+          await apiClient.get<InAppNotification[]>(
+            IN_APP_NOTIFICATION_ENDPOINTS.pending,
+            {
+              query: { organisationId, userId },
+            }
+          )
+        ).data,
       async () => {
         await delay(200);
         const all = ensureSeed(organisationId, userId);
@@ -206,13 +208,15 @@ export const inAppNotificationApi = {
     userId: string
   ): Promise<UnreadCountSnapshot> {
     return tryLive(
-      () =>
-        apiClient.get<UnreadCountSnapshot>(
-          IN_APP_NOTIFICATION_ENDPOINTS.unreadCount,
-          {
-            query: { organisationId, userId },
-          }
-        ),
+      async () =>
+        (
+          await apiClient.get<UnreadCountSnapshot>(
+            IN_APP_NOTIFICATION_ENDPOINTS.unreadCount,
+            {
+              query: { organisationId, userId },
+            }
+          )
+        ).data,
       async () => {
         const all = ensureSeed(organisationId, userId);
         return {
@@ -235,12 +239,13 @@ export const inAppNotificationApi = {
   ): Promise<void> {
     if (ids.length === 0) return;
     return tryLive(
-      () =>
-        apiClient.post(IN_APP_NOTIFICATION_ENDPOINTS.markRead, {
+      async () => {
+        await apiClient.post(IN_APP_NOTIFICATION_ENDPOINTS.markRead, {
           organisationId,
           userId,
           ids,
-        }),
+        });
+      },
       async () => {
         const now = new Date().toISOString();
         writeAll(
@@ -258,11 +263,12 @@ export const inAppNotificationApi = {
 
   async markAllRead(organisationId: string, userId: string): Promise<void> {
     return tryLive(
-      () =>
-        apiClient.post(IN_APP_NOTIFICATION_ENDPOINTS.markAllRead, {
+      async () => {
+        await apiClient.post(IN_APP_NOTIFICATION_ENDPOINTS.markAllRead, {
           organisationId,
           userId,
-        }),
+        });
+      },
       async () => {
         const now = new Date().toISOString();
         writeAll(
@@ -295,11 +301,13 @@ export const inAppNotificationApi = {
     actionParams?: Record<string, string>;
   }): Promise<InAppNotification> {
     return tryLive(
-      () =>
-        apiClient.post<InAppNotification>(
-          IN_APP_NOTIFICATION_ENDPOINTS.feed,
-          input
-        ),
+      async () =>
+        (
+          await apiClient.post<InAppNotification>(
+            IN_APP_NOTIFICATION_ENDPOINTS.feed,
+            input
+          )
+        ).data,
       async () => {
         await delay(150);
         const all = readAll();

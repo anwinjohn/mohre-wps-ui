@@ -31,7 +31,7 @@ const m = (
   revoked: false,
   revokedAt: null,
   ...extra,
-});
+} as MenuItem);
 
 export const MOCK_MENUS: MenuItem[] = [
   m('dashboard', null, 'Dashboard', '/dashboard', 'dashboard', 0, VIEW, {
