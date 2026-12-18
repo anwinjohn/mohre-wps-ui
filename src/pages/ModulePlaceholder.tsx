@@ -13,11 +13,19 @@ export default function ModulePlaceholder() {
   const title = TITLES[pathname.split('/')[1] ?? ''] ?? 'Application';
 
   return (
-    <section className="mx-auto max-w-5xl p-6 lg:p-10">
-      <h1 className="text-2xl font-semibold text-slate-900">{title}</h1>
-      <p className="mt-3 text-sm text-slate-600">
-        This section is not available yet.
-      </p>
+    <section className="a-page">
+      <div className="a-page-head">
+        <div>
+          <h1 className="a-title">{title}</h1>
+          <p className="a-sub">This section is not available yet.</p>
+        </div>
+      </div>
+      <div className="d-card a-empty-module">
+        <p>
+          This module is on the roadmap. In the meantime, head back to the{' '}
+          dashboard for an overview of your workforce services.
+        </p>
+      </div>
     </section>
   );
 }

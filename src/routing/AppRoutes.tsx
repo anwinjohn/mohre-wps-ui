@@ -1,8 +1,11 @@
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { useEffect, Suspense } from 'react';
-import { ROUTES, ROUTE_MAP, HOME_PATH } from '../components/layout/Sidebar';
+import { ROUTES, ROUTE_MAP, HOME_PATH } from './routes';
 import { ProtectedRoute, RequireAuth } from './ProtectedRoute';
 import { useAuth } from '../context/AuthContext';
+import { AppLayout } from '../components/layout/AppLayout';
+import { useShellSession } from '../hooks/useShellSession';
+import bannerImage from '../assets/header_banner.webp';
 import LoginPage from '../pages/Login';
 import AccessDenied from '../pages/AccessDenied';
 
@@ -26,16 +29,60 @@ function PageFallback() {
   );
 }
 
-export default function AppRoutes() {
+/**
+ * Persistent authenticated shell: AppLayout mounts once and only the routed
+ * page swaps beneath it, so the sidebar/header keep their state across
+ * navigation. The Dashboard supplies the hero banner treatment; every other
+ * page renders in the plain top bar.
+ */
+export default function AppRoutes({
+  authenticated,
+  keyPath,
+}: {
+  authenticated: boolean;
+  keyPath: string;
+}) {
   const { activeTenant } = useAuth();
+  const shell = useShellSession();
+  const route = ROUTE_MAP[keyPath];
+  const isDashboard = route?.key === 'dashboard';
 
-  return (
-    <>
-      <RouteAnnouncer />
+  if (!authenticated) {
+    return (
       <Suspense fallback={<PageFallback />}>
         <Routes>
           <Route path="/login" element={<LoginPage />} />
           <Route path="/access-denied" element={<AccessDenied />} />
+          <Route path="*" element={<Navigate to="/login" replace />} />
+        </Routes>
+      </Suspense>
+    );
+  }
+
+  return (
+    <AppLayout
+      session={shell.session}
+      tenant={shell.tenant}
+      onSwitchTenant={shell.switchTenant}
+      onSignOut={shell.signOut}
+      activeNav={route?.key ?? ''}
+      onNavigate={() => {
+        /* Active state is driven by the router's NavLink matching. */
+      }}
+      heroImage={isDashboard ? bannerImage : undefined}
+      heroContent={
+        isDashboard ? (
+          <div className="d-greeting">
+            <h1>
+              Welcome back, <span>{shell.session.user.name}</span>
+            </h1>
+          </div>
+        ) : undefined
+      }
+    >
+      <RouteAnnouncer />
+      <Suspense fallback={<PageFallback />}>
+        <Routes>
           <Route
             path="/"
             element={
@@ -44,12 +91,8 @@ export default function AppRoutes() {
               </RequireAuth>
             }
           >
-            {ROUTES.map((route) => (
-              <Route
-                key={route.key}
-                path={route.path}
-                element={<route.element />}
-              />
+            {ROUTES.map((r) => (
+              <Route key={r.key} path={r.path} element={<r.element />} />
             ))}
           </Route>
           <Route
@@ -60,6 +103,6 @@ export default function AppRoutes() {
           />
         </Routes>
       </Suspense>
-    </>
+    </AppLayout>
   );
 }

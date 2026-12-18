@@ -1,12 +1,10 @@
 :root {
-  --a-ink: #123f61;
-  --a-line: rgba(18, 63, 97, 0.12);
-  --a-brand: #18a7b5;
-  --a-brand-dark: #12909c;
-  --a-brand-soft: rgba(24, 167, 181, 0.1);
+  --a-line: var(--hair);
+  --a-brand: var(--aqua);
+  --a-brand-soft: var(--aqua-soft);
   --a-danger: #d6455d;
-  --a-warn: #b7791f;
-  --a-ok: #12936b;
+  --a-warn: var(--warn);
+  --a-ok: var(--ok);
   --a-radius: 12px;
 }
 

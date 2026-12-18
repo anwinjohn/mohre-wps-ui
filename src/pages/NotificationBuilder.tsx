@@ -42,10 +42,8 @@ interface TemplateDraft {
   textBody: string;
 }
 
-const CONTROL =
-  'w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm outline-none transition placeholder:text-slate-400 focus:border-teal-600 focus:ring-2 focus:ring-teal-600/15';
-const BUTTON =
-  'inline-flex items-center justify-center gap-2 rounded-lg px-3.5 py-2 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50';
+const CONTROL = 'a-input';
+const BUTTON = 'a-btn';
 
 function blankDraft(): TemplateDraft {
   return {
@@ -187,7 +185,7 @@ export default function NotificationBuilder() {
 
   if (!canManage) {
     return (
-      <div className="p-6">
+      <div className="a-page">
         <PageHeader title="Notification templates" />
         <ErrorBanner message="You do not have permission to manage notification templates." />
       </div>
@@ -195,13 +193,13 @@ export default function NotificationBuilder() {
   }
 
   return (
-    <div className="mx-auto max-w-6xl p-6">
+    <div className="a-page">
       <PageHeader
         title="Notification templates"
         subtitle="Create and manage email and SMS templates for this organisation."
         actions={
           <button
-            className={`${BUTTON} bg-teal-700 text-white hover:bg-teal-800`}
+            className={`${BUTTON} a-btn--primary`}
             onClick={() => setEditing(blankDraft())}
           >
             <Plus className="h-4 w-4" aria-hidden="true" /> New template
@@ -252,19 +250,19 @@ export default function NotificationBuilder() {
                 </div>
                 <div className="flex shrink-0 gap-2 sm:pl-4">
                   <button
-                    className={`${BUTTON} border border-slate-300 bg-white text-slate-700 hover:bg-slate-50`}
+                    className={`${BUTTON} a-btn--ghost`}
                     onClick={() => void viewTemplate(template)}
                   >
                     <Eye className="h-3.5 w-3.5" aria-hidden="true" /> View
                   </button>
                   <button
-                    className={`${BUTTON} border border-slate-300 bg-white text-slate-700 hover:bg-slate-50`}
+                    className={`${BUTTON} a-btn--ghost`}
                     onClick={() => setEditing(draftFromTemplate(template))}
                   >
                     <Pencil className="h-3.5 w-3.5" aria-hidden="true" /> Edit
                   </button>
                   <button
-                    className={`${BUTTON} border border-red-200 bg-white text-red-700 hover:bg-red-50`}
+                    className={`${BUTTON} a-btn--danger`}
                     onClick={() => setDeleting(template)}
                     aria-label={`Delete ${template.name}`}
                   >
@@ -323,7 +321,7 @@ export default function NotificationBuilder() {
               ) : <p className="text-sm text-slate-500">No dynamic parameters.</p>}
             </div>
             <div className="flex justify-end border-t border-slate-100 pt-4">
-              <button className={`${BUTTON} border border-slate-300 bg-white text-slate-700 hover:bg-slate-50`} onClick={() => setViewing(null)}>Close</button>
+              <button className={`${BUTTON} a-btn--ghost`} onClick={() => setViewing(null)}>Close</button>
             </div>
           </div>
         </Modal>
@@ -515,7 +513,7 @@ function TemplateEditor({
                 type="button"
                 aria-pressed={draft.channel === channel}
                 onClick={() => change('channel', channel)}
-                className={`${BUTTON} border ${draft.channel === channel ? 'border-teal-700 bg-teal-50 text-teal-800' : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'}`}
+                className={`${BUTTON} ${draft.channel === channel ? 'a-btn--primary' : 'a-btn--ghost'}`}
               >
                 {channel === 'EMAIL' ? <Mail className="h-4 w-4" /> : <MessageSquare className="h-4 w-4" />}
                 {channelLabel(channel)}
@@ -597,7 +595,7 @@ function TemplateEditor({
       </div>
 
       <div className="mt-6 flex flex-wrap justify-end gap-2 border-t border-slate-100 pt-4">
-        <button className={`${BUTTON} border border-slate-300 bg-white text-slate-700 hover:bg-slate-50`} onClick={onClose}>Cancel</button>
+        <button className={`${BUTTON} a-btn--ghost`} onClick={onClose}>Cancel</button>
         <button className={`${BUTTON} border border-teal-700 text-teal-800 hover:bg-teal-50`} onClick={() => void renderPreview()}>
           <Eye className="h-4 w-4" aria-hidden="true" /> Preview
         </button>
@@ -606,7 +604,7 @@ function TemplateEditor({
             Render saved version
           </button>
         )}
-        <button className={`${BUTTON} bg-teal-700 text-white hover:bg-teal-800`} onClick={() => void save()} disabled={busy}>
+        <button className={`${BUTTON} a-btn--primary`} onClick={() => void save()} disabled={busy}>
           <Save className="h-4 w-4" aria-hidden="true" /> {busy ? 'Saving…' : 'Save template'}
         </button>
       </div>

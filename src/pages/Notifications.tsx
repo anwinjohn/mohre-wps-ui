@@ -20,26 +20,23 @@ const ITEMS = [
 
 export default function Notifications() {
   return (
-    <div>
-      <ul className="space-y-3">
+    <div className="a-page">
+      <div className="a-page-head">
+        <div>
+          <h1 className="a-title">Notifications</h1>
+          <p className="a-sub">Recent activity across your organisation.</p>
+        </div>
+      </div>
+      <ul className="a-notif-list">
         {ITEMS.map((n) => (
-          <li
-            key={n.title}
-            className="flex gap-4 rounded-3xl border border-slate-200/80 bg-white p-5 shadow-sm"
-          >
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-teal-600/10">
-              <Bell className="h-5 w-5 text-teal-700" aria-hidden="true" />
+          <li key={n.title} className="d-card a-notif-item">
+            <span className="d-mini" aria-hidden="true">
+              <Bell />
             </span>
-            <div>
-              <h2 className="text-[14px] font-semibold text-slate-900">
-                {n.title}
-              </h2>
-              <p className="mt-0.5 text-[13px] leading-relaxed text-slate-500">
-                {n.body}
-              </p>
-              <time className="mt-1 block text-[12px] text-slate-400">
-                {n.time}
-              </time>
+            <div className="a-notif-body">
+              <h2>{n.title}</h2>
+              <p>{n.body}</p>
+              <time dateTime={n.time}>{n.time}</time>
             </div>
           </li>
         ))}

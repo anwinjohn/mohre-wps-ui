@@ -1,16 +1,10 @@
-import {
-  useEffect,
-  useRef,
-  useState,
-  type KeyboardEvent as ReactKeyboardEvent,
-  type ReactNode,
-} from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 
 export function Spinner({ size = 20 }: { size?: number }) {
   return (
     <div className="flex items-center justify-center py-12">
       <div
-        className="border-2 border-slate-200 border-t-sky-500 rounded-full animate-spin"
+        className="border-2 border-[var(--mint)] border-t-[var(--aqua)] rounded-full animate-spin"
         style={{ width: size, height: size }}
       />
     </div>
@@ -29,10 +23,12 @@ export function PageHeader({
   return (
     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
       <div>
-        <h1 className="text-2xl font-bold font-display text-slate-900">
+        <h1 className="text-2xl font-bold font-display text-[var(--deep)]">
           {title}
         </h1>
-        {subtitle && <p className="text-sm text-slate-500 mt-1">{subtitle}</p>}
+        {subtitle && (
+          <p className="text-sm text-[var(--ink-2)] mt-1">{subtitle}</p>
+        )}
       </div>
       {actions && (
         <div className="flex items-center gap-2 flex-wrap">{actions}</div>
@@ -52,11 +48,11 @@ export function EmptyState({
 }) {
   return (
     <div className="flex flex-col items-center justify-center py-16 text-center">
-      <div className="w-12 h-12 rounded-xl bg-slate-100 flex items-center justify-center text-slate-400 mb-3">
+      <div className="w-12 h-12 rounded-xl bg-[var(--mint-soft)] flex items-center justify-center text-[var(--teal)] mb-3">
         {icon}
       </div>
-      <p className="text-sm font-medium text-slate-700">{title}</p>
-      <p className="text-sm text-slate-400 mt-1 max-w-sm">{description}</p>
+      <p className="text-sm font-medium text-[var(--ink)]">{title}</p>
+      <p className="text-sm text-[var(--ink-2)] mt-1 max-w-sm">{description}</p>
     </div>
   );
 }
@@ -136,16 +132,16 @@ export function Modal({
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className={`relative w-full ${widths[size]} bg-white rounded-2xl shadow-xl border border-slate-200 my-8 animate-slide-up`}
+        className={`relative w-full ${widths[size]} bg-white rounded-2xl shadow-xl border border-[var(--hair)] my-8 animate-slide-up`}
       >
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100">
-          <h2 className="text-lg font-semibold font-display text-slate-900">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-[var(--hair)]">
+          <h2 className="text-lg font-semibold font-display text-[var(--deep)]">
             {title}
           </h2>
           <button
             onClick={onClose}
             aria-label="Close"
-            className="text-slate-400 hover:text-slate-600 transition"
+            className="text-[var(--ink-2)] hover:text-[var(--deep)] transition"
           >
             <svg
               width="20"
@@ -394,7 +390,7 @@ export function Toggle({
       onClick={() => onChange?.(!checked)}
       disabled={isDisabled}
       aria-pressed={checked}
-      className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${checked ? 'bg-sky-500' : 'bg-slate-200'} ${isDisabled ? 'opacity-50 cursor-not-allowed' : ''}`}
+      className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${checked ? 'bg-[var(--aqua)]' : 'bg-[var(--hair-strong)]'} ${isDisabled ? 'opacity-50 cursor-not-allowed' : ''}`}
     >
       <span
         className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${checked ? 'translate-x-6' : 'translate-x-1'}`}
@@ -406,7 +402,7 @@ export function Toggle({
 export function ProgressBar({
   value,
   max,
-  color = 'bg-sky-500',
+  color = 'bg-[var(--aqua)]',
 }: {
   value: number;
   max: number;
@@ -414,7 +410,7 @@ export function ProgressBar({
 }) {
   const pct = max > 0 ? Math.min(100, (value / max) * 100) : 0;
   return (
-    <div className="w-full bg-slate-100 rounded-full h-2 overflow-hidden">
+    <div className="w-full bg-[var(--mint-soft)] rounded-full h-2 overflow-hidden">
       <div
         className={`${color} h-full rounded-full transition-all duration-500`}
         style={{ width: `${pct}%` }}

@@ -1,0 +1,471 @@
+/* ============================================================
+   app.css — single source of truth for design tokens and the
+   shared shell primitives used by every authenticated page.
+   ============================================================ */
+
+/* ---------- 1. Design tokens ---------- */
+:root {
+  /* Approved teal palette */
+  --surface: #ffffff;
+  --deep: #264b56; /* primary dark: sidebar, headings, ink */
+  --teal: #367588; /* primary actions */
+  --aqua: #18a7b5; /* vibrant accent */
+  --cyan: #00cccc; /* focus rings, badges, data highlights */
+  --mint: #81d8d0; /* subtle backgrounds, hover tints */
+
+  /* Derived tints of the palette (alpha blends, no foreign hues) */
+  --deep-2: #33596a;
+  --teal-soft: rgba(54, 117, 136, 0.14);
+  --aqua-soft: rgba(24, 167, 181, 0.12);
+  --mint-soft: rgba(129, 216, 208, 0.35);
+  --hair: rgba(38, 75, 86, 0.12); /* hairline borders */
+  --hair-strong: rgba(38, 75, 86, 0.2);
+  --canvas-1: #eaf6f7;
+  --canvas-2: #f6fbfc;
+  --edge: rgba(255, 255, 255, 0.75);
+
+  /* Status colors (kept muted, teal-compatible) */
+  --ok: #15915f;
+  --warn: #b86e00;
+  --err: #c0392b;
+
+  /* Ink ramp — headings use --deep, body uses --ink */
+  --ink: #264b56;
+  --ink-2: #527480; /* secondary text */
+
+  /* Spacing scale (8px system) */
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 24px;
+  --s-6: 32px;
+  --s-7: 48px;
+
+  /* Radii */
+  --r-sm: 10px;
+  --r-md: 14px;
+  --r-lg: 20px;
+
+  /* Shadows */
+  --shadow-card:
+    0 10px 34px rgba(38, 75, 86, 0.09),
+    0 0 0 1px rgba(38, 75, 86, 0.04),
+    inset 0 1px 0 rgba(255, 255, 0 0.95);
+  --shadow-pop: 0 18px 50px rgba(38, 75, 86, 0.18);
+  --shadow-glass: 0 8px 30px rgba(38, 75, 86, 0.08);
+
+  /* Blur */
+  --blur: blur(22px) saturate(160%);
+
+  /* Layout */
+  --side-w: 248px;
+  --foot-h: 54px;
+  --gap: 14px;
+
+  /* Z-index layers: canvas < header < menus < scrim < drawer */
+  --z-canvas: 1;
+  --z-header: 30;
+  --z-menu: 35;
+  --z-scrim: 40;
+  --z-drawer: 50;
+
+  /* Glass surfaces */
+  --glass: rgba(255, 255, 255, 0.62);
+  --glass-strong: rgba(255, 255, 255, 0.82);
+}
+
+/* ---------- 2. Global element hygiene ---------- */
+.app *,
+.app h1,
+.app h2,
+.app p,
+.dash,
+.dash * {
+  box-sizing: border-box;
+}
+
+/* ---------- 3. Shared primitives (usable on any page) ---------- */
+
+/* Glass card — the common card pattern across the shell */
+.d-card,
+.a-card {
+  background: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.74),
+    rgba(255, 255, 255, 0.42)
+  );
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
+  border: 1px solid var(--edge);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-card);
+}
+
+/* Page scaffold inside the unified shell */
+.a-page {
+  display: grid;
+  gap: var(--s-4);
+  color: var(--ink);
+}
+.a-page-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--s-3);
+}
+.a-title {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 700;
+  color: var(--deep);
+  letter-spacing: -0.01em;
+}
+.a-sub {
+  margin: var(--s-1) 0 0;
+  font-size: 0.875rem;
+  color: var(--ink-2);
+}
+
+/* Card head with icon disc */
+.d-card-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  margin-bottom: var(--s-4);
+}
+.d-card-head h2 {
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--deep);
+}
+.d-card-head .push {
+  margin-left: auto;
+}
+.d-mini {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(
+    circle at 30% 25%,
+    rgba(255, 255, 255, 0.9),
+    rgba(24, 167, 181, 0.2)
+  );
+  border: 1px solid rgba(255, 255, 255, 0.8);
+  color: var(--aqua);
+  flex: none;
+}
+.d-mini svg {
+  width: 17px;
+  height: 17px;
+}
+
+/* Focus ring — bright cyan-teal everywhere */
+:is(
+    .a-btn,
+    .a-icon-btn,
+    .a-switch,
+    .a-role-item,
+    .a-icon-opt,
+    .d-link,
+    .d-select select,
+    .d-qtile,
+    .d-nav,
+    .d-glass
+  ):focus-visible {
+  outline: 3px solid var(--cyan);
+  outline-offset: 2px;
+}
+
+/* ---------- 4. Buttons (a-btn family, shared by all admin pages) ---------- */
+.a-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s-2);
+  padding: 9px 14px;
+  border-radius: var(--r-sm);
+  border: 1px solid transparent;
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+  color: var(--ink);
+  background: none;
+  white-space: nowrap;
+}
+.a-btn svg {
+  width: 16px;
+  height: 16px;
+}
+.a-btn--primary {
+  background: var(--aqua);
+  color: #fff;
+}
+.a-btn--primary:hover:not(:disabled) {
+  background: var(--teal);
+}
+.a-btn--ghost {
+  border-color: var(--hair);
+  background: #fff;
+}
+.a-btn--ghost:hover:not(:disabled) {
+  background: var(--mint-soft);
+}
+.a-btn--danger {
+  border-color: #d6455d;
+  color: #d6455d;
+  background: #fff;
+}
+.a-btn--danger:hover:not(:disabled) {
+  background: rgba(214, 69, 93, 0.08);
+}
+.a-btn--danger-solid {
+  background: #d6455d;
+  color: #fff;
+}
+.a-btn--danger-solid:hover:not(:disabled) {
+  background: #bf3750;
+}
+.a-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.a-icon-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--ink);
+  cursor: pointer;
+}
+.a-icon-btn svg {
+  width: 18px;
+  height: 18px;
+}
+.a-icon-btn:hover:not(:disabled) {
+  background: var(--aqua-soft);
+}
+.a-icon-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+.a-btn-group {
+  display: inline-flex;
+  gap: 2px;
+}
+
+/* ---------- 5. Badges / tags ---------- */
+.a-tag {
+  font-weight: 600;
+}
+.a-tag--ok {
+  background: rgba(21, 145, 95, 0.12);
+  color: var(--ok);
+}
+.a-tag--muted {
+  background: rgba(38, 75, 86, 0.1);
+  color: var(--ink);
+}
+.a-tag--super {
+  background: rgba(184, 110, 0, 0.14);
+  color: var(--warn);
+}
+.a-tag--revoked {
+  background: rgba(214, 69, 93, 0.12);
+  color: #d6455d;
+}
+.a-tag--system {
+  background: var(--aqua-soft);
+  color: var(--aqua);
+}
+
+/* ---------- 6. Inputs ---------- */
+.a-input {
+  width: 100%;
+  padding: 9px 12px;
+  border: 1px solid var(--hair);
+  border-radius: var(--r-sm);
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.875rem;
+}
+.a-input:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: 0;
+  border-color: var(--aqua);
+}
+.a-input:disabled {
+  opacity: 0.6;
+  background: rgba(38, 75, 86, 0.04);
+}
+textarea.a-input {
+  resize: vertical;
+  min-height: 72px;
+}
+.a-check {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--aqua);
+  cursor: pointer;
+}
+.a-check:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+/* Switch */
+.a-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  padding: 4px 2px;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 0.8125rem;
+  color: var(--ink);
+  cursor: pointer;
+}
+.a-switch i {
+  position: relative;
+  flex: none;
+  width: 34px;
+  height: 20px;
+  border-radius: 999px;
+  background: rgba(38, 75, 86, 0.22);
+  transition: background 0.15s;
+}
+.a-switch i::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+  transition: transform 0.15s;
+}
+.a-switch.on i {
+  background: var(--aqua);
+}
+.a-switch.on i::after {
+  transform: translateX(14px);
+}
+.a-switch:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* ---------- 7. Footer strip (shared chrome) ---------- */
+.d-footer {
+  min-height: var(--foot-h);
+  display: flex;
+  justify-content: space-between;
+  gap: 8px 16px;
+  flex-wrap: wrap;
+  align-items: center;
+  padding: 10px 22px;
+  font-size: 12px;
+  color: #e9ffff;
+  background: linear-gradient(90deg, var(--deep), var(--teal) 60%, var(--aqua));
+}
+.d-footer span {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-left: auto;
+}
+.d-footer svg {
+  width: 18px;
+  height: 18px;
+}
+
+/* ---------- 8. Page content patterns ---------- */
+.a-notif-list {
+  display: grid;
+  gap: var(--s-3);
+}
+.a-notif-item {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s-3);
+  padding: 18px 20px;
+}
+.a-notif-body h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--deep);
+}
+.a-notif-body p {
+  margin: 2px 0 0;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+.a-notif-body time {
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+
+.a-help-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--s-4);
+}
+@media (max-width: 900px) {
+  .a-help-grid {
+    grid-template-columns: 1fr;
+  }
+}
+.a-help-card {
+  padding: 22px 20px;
+}
+.a-help-card h2 {
+  margin: 12px 0 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--deep);
+}
+.a-help-card p {
+  margin: 6px 0 0;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--ink-2);
+}
+
+.a-empty-module {
+  padding: 32px 24px;
+}
+.a-empty-module p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--ink-2);
+}
+
+/* ---------- 9. Motion ---------- */
+@media (prefers-reduced-motion: reduce) {
+  .a-switch i::after,
+  .a-btn,
+  .d-card,
+  .d-qtile,
+  .d-nav,
+  .d-sidebar,
+  .d-scrim {
+    transition: none;
+  }
+}

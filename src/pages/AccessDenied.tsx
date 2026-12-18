@@ -1,6 +1,6 @@
 import { Link, useLocation } from 'react-router-dom';
 import { ShieldAlert } from 'lucide-react';
-import { ROUTE_MAP } from '../components/layout/Sidebar';
+import { ROUTE_MAP } from '../routing/routes';
 import { useAuth } from '../context/AuthContext';
 
 export default function AccessDenied() {

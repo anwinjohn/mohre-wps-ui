@@ -5,6 +5,7 @@ import { MOCK_NOTIFICATIONS } from '../../data/notifications';
 import { useNotifications } from '../../hooks/useNotifications';
 import { Sidebar } from './Sidebar';
 import { HeaderActions } from './HeaderActions';
+import '../../styles/app.css';
 import '../../styles/dashboard.css';
 import '../../styles/shell.css'; // must load after dashboard.css
 

@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
-import { routeAllows, ROUTE_MAP, HOME_PATH } from '../components/layout/Sidebar';
+import { routeAllows, ROUTE_MAP } from './routes';
 import { logPageAccess } from '../data/api';
 import { useAuth } from '../context/AuthContext';
 
@@ -58,5 +58,3 @@ export function RequireAuth({ children }: { children: React.ReactNode }) {
   }
   return <>{children}</>;
 }
-
-export { HOME_PATH };

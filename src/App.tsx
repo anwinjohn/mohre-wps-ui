@@ -3,15 +3,12 @@ import { BrowserRouter, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { RbacProvider } from './context/RbacContext';
 import AppRoutes from './routing/AppRoutes';
-import AppShell from './components/AppShell';
-import { HOME_PATH } from './components/layout/Sidebar';
 import { initializeClientAuthentication } from './services/apiClient';
 
 type ClientAuthStatus = 'pending' | 'ready' | 'failed';
 
 function RoutedApp({ authenticated }: { authenticated: boolean }) {
   const location = useLocation();
-  const showAppShell = authenticated && location.pathname !== HOME_PATH;
   const [authStatus, setAuthStatus] = useState<ClientAuthStatus>('pending');
   const [attempt, setAttempt] = useState(0);
 
@@ -63,13 +60,7 @@ function RoutedApp({ authenticated }: { authenticated: boolean }) {
     );
   }
 
-  return showAppShell ? (
-    <AppShell>
-      <AppRoutes />
-    </AppShell>
-  ) : (
-    <AppRoutes />
-  );
+  return <AppRoutes authenticated={authenticated} keyPath={location.pathname} />;
 }
 
 function Shell() {

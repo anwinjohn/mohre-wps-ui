@@ -29,7 +29,7 @@
 }
 .d-header--plain .d-glass {
   background: #fff;
-  color: #123f61;
+  color: var(--deep);
   border: 1px solid rgba(18, 63, 97, 0.12);
   box-shadow: 0 1px 2px rgba(18, 63, 97, 0.06);
 }
@@ -89,7 +89,7 @@
   background: rgba(24, 167, 181, 0.1);
 }
 .d-notif-panel .d-notif-markall:disabled {
-  color: #123f61;
+  color: var(--deep);
   opacity: 0.4;
   cursor: default;
 }
@@ -132,16 +132,16 @@
 }
 .d-notif-item strong {
   font-size: 0.875rem;
-  color: #123f61;
+  color: var(--deep);
 }
 .d-notif-item .n-msg {
   font-size: 0.8125rem;
-  color: #123f61;
+  color: var(--deep);
   opacity: 0.75;
 }
 .d-notif-item time {
   font-size: 0.75rem;
-  color: #123f61;
+  color: var(--deep);
   opacity: 0.55;
 }
 .d-notif-item.read strong {
@@ -168,7 +168,7 @@
   gap: 6px;
   padding: 28px 16px;
   text-align: center;
-  color: #123f61;
+  color: var(--deep);
 }
 .d-notif-empty svg {
   width: 28px;

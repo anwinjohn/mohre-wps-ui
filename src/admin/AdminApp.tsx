@@ -188,38 +188,26 @@ export default function AdminApp() {
   const to = Math.min(pageNo * PAGE_SIZE, total);
 
   return (
-    <div className="ad-shell">
-      <header className="ad-top">
-        <div className="ad-brand">
-          <span className="ad-logo">
-            <Bug aria-hidden="true" />
-          </span>
-          <div>
-            <strong>FinTech Connect</strong>
-            <span>Log Monitoring</span>
-          </div>
+    <div className="a-page">
+      <div className="a-page-head">
+        <div>
+          <h1 className="a-title">Bug Report Monitoring</h1>
+          <p className="a-sub">
+            {updated
+              ? `Updated ${updated.toLocaleTimeString('en-GB')}`
+              : 'Live feed of reported issues.'}
+          </p>
         </div>
-        <div className="ad-top-right">
-          <span className="ad-muted" aria-live="polite">
-            {updated ? `Updated ${updated.toLocaleTimeString('en-GB')}` : ''}
-          </span>
-          <button
-            type="button"
-            className="ad-btn ghost"
-            onClick={() => setTick((n) => n + 1)}
-            disabled={loading}
-          >
-            <RefreshCw aria-hidden="true" className={loading ? 'spin' : ''} />{' '}
-            Refresh
-          </button>
-          <span className="ad-admin">
-            <span className="ad-avatar" aria-hidden="true">
-              SA
-            </span>
-            Support Admin
-          </span>
-        </div>
-      </header>
+        <button
+          type="button"
+          className="a-btn a-btn--ghost"
+          onClick={() => setTick((n) => n + 1)}
+          disabled={loading}
+        >
+          <RefreshCw aria-hidden="true" className={loading ? 'spin' : ''} />{' '}
+          Refresh
+        </button>
+      </div>
 
       <main className={`ad-main${selected ? ' has-sel' : ''}`}>
         <section className="ad-list-pane" aria-label="Reported issues">
