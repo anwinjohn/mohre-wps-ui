@@ -1,4 +1,5 @@
 export const SUPER_ADMIN_CODE = 'super-admin';
+export const MENU_GROUPS = ['account', 'operations', 'treasury'] as const;
 
 /* ================= actions ================= */
 export type PermissionAction =
@@ -237,10 +238,34 @@ export interface MenuItem {
   superAdminOnly: boolean;
   revoked: boolean; // global revoke
   revokedAt: string | null;
+
+  key: string;
+  /** Sidebar section. Children inherit their parent's group. e.g. `account` */
+  group: string;
+  /** Page header title. */
+  title: string;
+  /** Page header subtitle / description. */
+  subtitle: string;
+  /** Component module reference. e.g. `../pages/RoleManagement` */
+  element: string;
+  /** Marks this item as a Dashboard view (used for role-landing mapping). */
+  isDashboard: boolean;
 }
 export type MenuInput = Pick<
   MenuItem,
-  'label' | 'path' | 'icon' | 'description' | 'parentId' | 'supportedActions'
+  | 'label'
+  | 'path'
+  | 'icon'
+  | 'description'
+  | 'parentId'
+  | 'supportedActions'
+  | 'key'
+  | 'group'
+  | 'title'
+  | 'subtitle'
+  | 'element'
+  | 'isDashboard'
+  | 'superAdminOnly'
 >;
 
 /* ================= roles ================= */

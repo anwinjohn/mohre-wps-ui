@@ -3,14 +3,17 @@ import { BrowserRouter, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { RbacProvider } from './context/RbacContext';
 import AppRoutes from './routing/AppRoutes';
-import { initializeClientAuthentication } from './services/apiClient';
+import {
+  initializeClientAuthentication,
+  retryClientAuthentication,
+} from './services/apiClient';
+import { OrganisationPickerScreen } from '../src/pages/OrganisationPickerScreen';
 
 type ClientAuthStatus = 'pending' | 'ready' | 'failed';
 
 function RoutedApp({ authenticated }: { authenticated: boolean }) {
   const location = useLocation();
   const [authStatus, setAuthStatus] = useState<ClientAuthStatus>('pending');
-  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -25,7 +28,14 @@ function RoutedApp({ authenticated }: { authenticated: boolean }) {
     return () => {
       active = false;
     };
-  }, [attempt]);
+  }, []);
+
+  const retryConnection = () => {
+    setAuthStatus('pending');
+    retryClientAuthentication()
+      .then(() => setAuthStatus('ready'))
+      .catch(() => setAuthStatus('failed'));
+  };
 
   if (authStatus === 'pending') {
     return (
@@ -49,10 +59,7 @@ function RoutedApp({ authenticated }: { authenticated: boolean }) {
         <button
           type="button"
           className="rounded-md bg-slate-900 px-4 py-2 font-medium text-white hover:bg-slate-700"
-          onClick={() => {
-            setAuthStatus('pending');
-            setAttempt((current) => current + 1);
-          }}
+          onClick={retryConnection}
         >
           Retry connection
         </button>
@@ -60,7 +67,9 @@ function RoutedApp({ authenticated }: { authenticated: boolean }) {
     );
   }
 
-  return <AppRoutes authenticated={authenticated} keyPath={location.pathname} />;
+  return (
+    <AppRoutes authenticated={authenticated} keyPath={location.pathname} />
+  );
 }
 
 function Shell() {

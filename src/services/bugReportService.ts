@@ -18,6 +18,15 @@ import {
   redactHeaders,
   redactUrl,
 } from '../shared/redact';
+import {
+  BugReportGuard,
+  createExceptionFingerprint,
+  getReportFailureStatus,
+  isBugReportFailure,
+} from './bugReportGuard';
+
+const reportGuard = new BugReportGuard();
+let reportingInFlight = false;
 
 export interface ApiExchange {
   method?: string;
@@ -238,7 +247,7 @@ function getExceptionDetails(error: unknown): ExceptionDetails {
     const cause = detail.cause;
     return {
       name: error.name,
-      ...(error.stack ? { stack: redactUrl(error.stack).slice(0, 6000) } : {}),
+      ...(error.stack ? { stack: redactUrl(error.stack).slice(0, 2500) } : {}),
       ...(typeof detail.status === 'number' ? { status: detail.status } : {}),
       ...(typeof detail.code === 'string' ? { code: detail.code } : {}),
       ...(cause instanceof Error
@@ -390,16 +399,28 @@ export function createBugReportService(initial: Partial<BugReportConfig> = {}) {
       error: unknown,
       exchange?: ApiExchange
     ): Promise<void> {
+      if (reportingInFlight || isBugReportFailure(error, exchange, import.meta.env.VITE_BUG_REPORT_URL)) return;
       if (error && typeof error === 'object') {
         if (reportedExceptionObjects.has(error)) return;
         reportedExceptionObjects.add(error);
       }
-      const message = exceptionMessage(error);
-      const summary = exchange?.source
-        ? `${exchange.source}: ${message}`
-        : message;
+      const details = getExceptionDetails(error);
+      const reservation = reportGuard.reserve(
+        createExceptionFingerprint({
+          name: details.name,
+          message: exceptionMessage(error),
+          stack: details.stack,
+          route: typeof window === 'undefined' ? '' : window.location.pathname,
+        })
+      );
+      if (!reservation.allowed) return;
+      reportingInFlight = true;
       try {
-        const application = await captureApplicationScreenshot();
+        const message = exceptionMessage(error);
+        const summary = exchange?.source
+          ? `${exchange.source}: ${message}`
+          : message;
+        const application = await captureApplicationScreenshot(1280, 512 * 1024);
         const context = { ...baseContext, page: window.location.pathname };
         const submittedAt = new Date().toISOString();
         await config.transport({
@@ -434,8 +455,13 @@ export function createBugReportService(initial: Partial<BugReportConfig> = {}) {
           },
           apiTrace: failedApiTrace(exchange),
         });
-      } catch {
+      } catch (reportError) {
         // Background reporting must never replace the original API exception.
+        const status = getReportFailureStatus(reportError);
+        if (status !== null) reservation.tripCircuit(status);
+      } finally {
+        reportingInFlight = false;
+        reservation.release();
       }
     },
 
@@ -453,6 +479,16 @@ export function createBugReportService(initial: Partial<BugReportConfig> = {}) {
         });
         return false;
       }
+      if (reportingInFlight) {
+        store.set({ ...state, error: 'A bug report is already being sent.' });
+        return false;
+      }
+      const reservation = reportGuard.reserve(null);
+      if (!reservation.allowed) {
+        store.set({ ...state, error: 'Bug report sending is temporarily limited. Please try again later.' });
+        return false;
+      }
+      reportingInFlight = true;
       store.set({ ...state, status: 'submitting', error: null });
       try {
         const [uploaded, application] = await Promise.all([
@@ -492,6 +528,8 @@ export function createBugReportService(initial: Partial<BugReportConfig> = {}) {
         config.onSubmitted?.(result);
         return true;
       } catch (err) {
+        const status = getReportFailureStatus(err);
+        if (status !== null) reservation.tripCircuit(status);
         store.set({
           ...store.get(),
           status: 'editing',
@@ -499,6 +537,9 @@ export function createBugReportService(initial: Partial<BugReportConfig> = {}) {
         });
         config.onSubmitFailed?.(err);
         return false;
+      } finally {
+        reportingInFlight = false;
+        reservation.release();
       }
     },
 

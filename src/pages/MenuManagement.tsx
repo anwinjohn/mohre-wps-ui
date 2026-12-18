@@ -3,7 +3,10 @@ import {
   ArrowDown,
   ArrowUp,
   ChevronDown,
+  ChevronsDownUp,
+  ChevronsUpDown,
   CornerDownRight,
+  LayoutDashboard,
   ListTree,
   Pencil,
   Plus,
@@ -24,6 +27,7 @@ import { MENU_ICONS } from '../rbac/menuIcons';
 import {
   ACTION_GROUPS,
   ALL_ACTIONS,
+  MENU_GROUPS,
   MENU_ICON_KEYS,
   PERMISSION_ACTIONS,
   type MenuIconKey,
@@ -48,11 +52,35 @@ type StatusFilter =
   | 'active'
   | 'inactive'
   | 'super-admin-only'
+  | 'dashboard'
   | 'revoked';
 
 interface FormTarget {
   menu?: MenuItem; // edit when present
   presetParentId: string | null;
+}
+
+/* ================= helpers ================= */
+const KEY_RE = /^[a-z][A-Za-z0-9]*$/;
+const PATH_RE = /^\/[\w\-/:.]*$/;
+const ELEMENT_RE = /^\.\.\/pages\/[\w\-/]+$/;
+
+const kebab = (s: string) =>
+  s
+    .replace(/([a-z0-9])([A-Z])/g, '$1-$2')
+    .replace(/[\s_]+/g, '-')
+    .toLowerCase();
+
+/** `/<parent path>/<kebab(key)>` — drives the path auto-fill. */
+function suggestPath(
+  menus: MenuItem[],
+  parentId: string | null,
+  key: string
+): string {
+  const parent = parentId ? menus.find((m) => m.id === parentId) : undefined;
+  const base = parent ? parent.path.replace(/\/+$/, '') : '';
+  if (!key) return base ? `${base}/` : '';
+  return `${base}/${kebab(key)}`;
 }
 
 /* ================= form modal ================= */
@@ -71,17 +99,58 @@ function MenuFormModal({
 }: MenuFormModalProps) {
   const { menu, presetParentId } = target;
   const formId = useId();
+  const initialParent = menu ? menu.parentId : presetParentId;
+  const initialParentItem = initialParent
+    ? menus.find((m) => m.id === initialParent)
+    : undefined;
+
+  const [key, setKey] = useState(menu?.key ?? '');
   const [label, setLabel] = useState(menu?.label ?? '');
-  const [path, setPath] = useState(menu?.path ?? '');
+  const [path, setPath] = useState(
+    menu?.path ?? suggestPath(menus, initialParent, '')
+  );
   const [icon, setIcon] = useState<MenuIconKey>(menu?.icon ?? 'dashboard');
+  const [group, setGroup] = useState(
+    menu?.group ?? initialParentItem?.group ?? ''
+  );
+  const [title, setTitle] = useState(menu?.title ?? '');
+  const [subtitle, setSubtitle] = useState(menu?.subtitle ?? '');
+  const [element, setElement] = useState(menu?.element ?? '');
+  const [superAdminOnly, setSuperAdminOnly] = useState(
+    menu?.superAdminOnly ?? false
+  );
+  const [isDashboard, setIsDashboard] = useState(menu?.isDashboard ?? false);
   const [supported, setSupported] = useState<PermissionAction[]>(
     menu?.supportedActions ?? ['view']
   );
   const [description, setDescription] = useState(menu?.description ?? '');
-  const [parentId, setParentId] = useState<string | null>(
-    menu ? menu.parentId : presetParentId
-  );
+  const [parentId, setParentId] = useState<string | null>(initialParent);
+  const [iconQuery, setIconQuery] = useState('');
   const [submitted, setSubmitted] = useState(false);
+
+  // Auto-fill stays on until the user edits the field themselves.
+  const [pathTouched, setPathTouched] = useState(!!menu);
+  const [titleTouched, setTitleTouched] = useState(!!menu);
+
+  const parentItem = parentId
+    ? menus.find((m) => m.id === parentId)
+    : undefined;
+  const isChild = parentId !== null;
+
+  const onKeyChange = (v: string) => {
+    setKey(v);
+    if (!pathTouched) setPath(suggestPath(menus, parentId, v));
+  };
+  const onLabelChange = (v: string) => {
+    setLabel(v);
+    if (!titleTouched) setTitle(v);
+  };
+  const onParentChange = (id: string | null) => {
+    setParentId(id);
+    const p = id ? menus.find((m) => m.id === id) : undefined;
+    if (p) setGroup(p.group ?? ''); // children inherit the parent's group
+    if (!pathTouched) setPath(suggestPath(menus, id, key));
+  };
 
   const toggleAction = (a: PermissionAction, on: boolean) =>
     setSupported((prev) =>
@@ -92,39 +161,75 @@ function MenuFormModal({
   const parents = menus
     .filter((m) => m.parentId === null && m.id !== menu?.id)
     .sort(byOrder);
-  const title = menu
+  const groupOptions = useMemo(
+    () =>
+      Array.from(
+        new Set<string>([...MENU_GROUPS, ...menus.map((m) => m.group ?? '')])
+      ).filter(Boolean),
+    [menus]
+  );
+  const visibleIcons = MENU_ICON_KEYS.filter((k) =>
+    k.toLowerCase().includes(iconQuery.trim().toLowerCase())
+  );
+  const SelectedIcon = MENU_ICONS[icon];
+
+  const heading = menu
     ? 'Edit menu'
     : presetParentId
       ? 'New child menu'
       : 'New parent menu';
 
+  const k = (key ?? '').trim();
   const p = path.trim();
+  const el = (element ?? '').trim();
   const errors = {
+    key: !k
+      ? 'Key is required.'
+      : !KEY_RE.test(k)
+        ? 'Use camelCase, e.g. roleManagement.'
+        : menus.some((m) => m.id !== menu?.id && (m.key ?? '') === k)
+          ? 'Another menu already uses this key.'
+          : '',
     label: label.trim() ? '' : 'Label is required.',
     path: !p
       ? 'Route / path is required.'
-      : !/^\/[\w\-/:.]*$/.test(p)
-        ? 'Use a path such as /employees/list.'
+      : !PATH_RE.test(p)
+        ? 'Use a path such as /settings/roles.'
         : menus.some(
               (m) =>
                 m.id !== menu?.id && m.path.toLowerCase() === p.toLowerCase()
             )
           ? 'Another menu already uses this path.'
           : '',
+    group: (group ?? '').trim() ? '' : 'Group is required.',
+    title: (title ?? '').trim() ? '' : 'Page title is required.',
+    element:
+      !el && (isChild || isDashboard)
+        ? 'Component is required for pages and dashboards.'
+        : el && !ELEMENT_RE.test(el)
+          ? 'Use a path such as ../pages/RoleManagement.'
+          : '',
     parent: canReparent(menus, menu?.id ?? null, parentId)
       ? ''
       : 'This menu cannot be placed here.',
   };
-  const valid = !errors.label && !errors.path && !errors.parent;
+  const valid = Object.values(errors).every((e) => !e);
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
     setSubmitted(true);
     if (!valid) return;
     onSubmit({
+      key: k,
       label: label.trim(),
       path: p,
       icon,
+      group: (group ?? '').trim(),
+      title: (title ?? '').trim(),
+      subtitle: (subtitle ?? '').trim(),
+      element: el,
+      isDashboard,
+      superAdminOnly,
       description: description.trim(),
       parentId,
       supportedActions: supported,
@@ -132,10 +237,16 @@ function MenuFormModal({
   };
 
   const moving = !!menu && menu.parentId !== parentId;
+  const err = (name: keyof typeof errors) =>
+    submitted && errors[name] ? (
+      <span className="a-error" role="alert">
+        {errors[name]}
+      </span>
+    ) : null;
 
   return (
     <Modal
-      title={title}
+      title={heading}
       onClose={onClose}
       footer={
         <>
@@ -153,105 +264,259 @@ function MenuFormModal({
       }
     >
       <form id={formId} className="a-form" onSubmit={submit} noValidate>
-        <div className="a-field">
-          <label htmlFor={`${formId}-label`}>Label</label>
-          <input
-            id={`${formId}-label`}
-            className="a-input"
-            value={label}
-            data-autofocus
-            onChange={(e) => setLabel(e.target.value)}
-            aria-invalid={submitted && !!errors.label}
-          />
-          {submitted && errors.label && (
-            <span className="a-error" role="alert">
-              {errors.label}
-            </span>
-          )}
-        </div>
-
-        <div className="a-field">
-          <label htmlFor={`${formId}-path`}>Route / path</label>
-          <input
-            id={`${formId}-path`}
-            className="a-input"
-            value={path}
-            placeholder="/section/page"
-            onChange={(e) => setPath(e.target.value)}
-            aria-invalid={submitted && !!errors.path}
-          />
-          {submitted && errors.path && (
-            <span className="a-error" role="alert">
-              {errors.path}
-            </span>
-          )}
-        </div>
-
-        <div className="a-field">
-          <span className="a-label" id={`${formId}-icon`}>
-            Icon
-          </span>
-          <div
-            className="a-icon-grid"
-            role="radiogroup"
-            aria-labelledby={`${formId}-icon`}
-          >
-            {MENU_ICON_KEYS.map((key) => {
-              const Icon = MENU_ICONS[key];
-              return (
-                <button
-                  key={key}
-                  type="button"
-                  role="radio"
-                  aria-checked={icon === key}
-                  aria-label={key}
-                  title={key}
-                  className="a-icon-opt"
-                  onClick={() => setIcon(key)}
-                >
-                  <Icon aria-hidden="true" />
-                </button>
-              );
-            })}
+        {/* ---- Placement ---- */}
+        <fieldset className="a-fieldset">
+          <legend className="a-legend">Placement</legend>
+          <div className="a-field">
+            <label htmlFor={`${formId}-parent`}>Parent menu</label>
+            <select
+              id={`${formId}-parent`}
+              className="a-input"
+              value={parentId ?? ''}
+              disabled={hasChildren}
+              onChange={(e) => onParentChange(e.target.value || null)}
+            >
+              <option value="">None (top-level menu)</option>
+              {parents.map((pm) => (
+                <option key={pm.id} value={pm.id}>
+                  {pm.label}
+                </option>
+              ))}
+            </select>
+            {parentItem && (
+              <span className="a-hint">
+                Parent key: <code>{parentItem.key}</code>
+              </span>
+            )}
+            {hasChildren ? (
+              <span className="a-hint">
+                Move or re-map its child menus first to turn this into a child
+                menu.
+              </span>
+            ) : moving ? (
+              <span className="a-hint">
+                {parentId
+                  ? 'It will be placed last under the new parent.'
+                  : 'It will be promoted to a top-level menu, placed last.'}
+              </span>
+            ) : null}
+            {err('parent')}
           </div>
-        </div>
 
-        <div className="a-field">
-          <label htmlFor={`${formId}-parent`}>Parent menu</label>
-          <select
-            id={`${formId}-parent`}
-            className="a-input"
-            value={parentId ?? ''}
-            disabled={hasChildren}
-            onChange={(e) => setParentId(e.target.value || null)}
-          >
-            <option value="">None (top-level menu)</option>
-            {parents.map((pm) => (
-              <option key={pm.id} value={pm.id}>
-                {pm.label}
-              </option>
-            ))}
-          </select>
-          {hasChildren ? (
+          <div className="a-field">
+            <label htmlFor={`${formId}-group`}>Navigation group</label>
+            <input
+              id={`${formId}-group`}
+              className="a-input"
+              list={`${formId}-groups`}
+              value={group}
+              placeholder="account, operations, treasury…"
+              disabled={isChild}
+              onChange={(e) => setGroup(e.target.value)}
+              aria-invalid={submitted && !!errors.group}
+            />
+            <datalist id={`${formId}-groups`}>
+              {groupOptions.map((g) => (
+                <option key={g} value={g} />
+              ))}
+            </datalist>
+            {isChild && (
+              <span className="a-hint">Inherited from the parent menu.</span>
+            )}
+            {err('group')}
+          </div>
+        </fieldset>
+
+        {/* ---- Route ---- */}
+        <fieldset className="a-fieldset">
+          <legend className="a-legend">Route</legend>
+          <div className="a-form-grid">
+            <div className="a-field">
+              <label htmlFor={`${formId}-key`}>Key</label>
+              <input
+                id={`${formId}-key`}
+                className="a-input"
+                value={key}
+                placeholder="roleManagement"
+                data-autofocus
+                autoComplete="off"
+                spellCheck={false}
+                onChange={(e) => onKeyChange(e.target.value)}
+                aria-invalid={submitted && !!errors.key}
+              />
+              {err('key')}
+            </div>
+            <div className="a-field">
+              <label htmlFor={`${formId}-label`}>Sidebar label</label>
+              <input
+                id={`${formId}-label`}
+                className="a-input"
+                value={label}
+                placeholder="Roles & Permissions"
+                onChange={(e) => onLabelChange(e.target.value)}
+                aria-invalid={submitted && !!errors.label}
+              />
+              {err('label')}
+            </div>
+          </div>
+
+          <div className="a-field">
+            <label htmlFor={`${formId}-path`}>Route / path</label>
+            <input
+              id={`${formId}-path`}
+              className="a-input"
+              value={path}
+              placeholder="/settings/roles"
+              spellCheck={false}
+              onChange={(e) => {
+                setPathTouched(true);
+                setPath(e.target.value);
+              }}
+              aria-invalid={submitted && !!errors.path}
+            />
             <span className="a-hint">
-              Move or re-map its child menus first to turn this into a child
-              menu.
+              {pathTouched
+                ? 'Custom path.'
+                : 'Auto-filled from the parent path and key until you edit it.'}
             </span>
-          ) : moving ? (
-            <span className="a-hint">
-              {parentId
-                ? 'It will be placed last under the new parent.'
-                : 'It will be promoted to a top-level menu, placed last.'}
-            </span>
-          ) : null}
-          {submitted && errors.parent && (
-            <span className="a-error" role="alert">
-              {errors.parent}
-            </span>
-          )}
-        </div>
-        <fieldset className="a-field a-actions">
-          <legend className="a-label">Available actions</legend>
+            {err('path')}
+          </div>
+
+          <div className="a-field">
+            <label htmlFor={`${formId}-element`}>
+              Component {isChild || isDashboard ? '' : '(optional for groups)'}
+            </label>
+            <input
+              id={`${formId}-element`}
+              className="a-input a-mono"
+              value={element}
+              placeholder="../pages/RoleManagement"
+              spellCheck={false}
+              onChange={(e) => setElement(e.target.value)}
+              aria-invalid={submitted && !!errors.element}
+            />
+            {err('element')}
+          </div>
+        </fieldset>
+
+        {/* ---- Icon ---- */}
+        <fieldset className="a-fieldset">
+          <legend className="a-legend">Icon</legend>
+          <div className="a-icon-picker">
+            <div className="a-icon-picker-main">
+              <input
+                className="a-input"
+                type="search"
+                placeholder="Search icons"
+                aria-label="Search icons"
+                value={iconQuery}
+                onChange={(e) => setIconQuery(e.target.value)}
+              />
+              <div className="a-icon-grid" role="radiogroup" aria-label="Icon">
+                {visibleIcons.map((name) => {
+                  const Icon = MENU_ICONS[name];
+                  return (
+                    <button
+                      key={name}
+                      type="button"
+                      role="radio"
+                      aria-checked={icon === name}
+                      aria-label={name}
+                      title={name}
+                      className="a-icon-opt"
+                      onClick={() => setIcon(name)}
+                    >
+                      <Icon aria-hidden="true" />
+                    </button>
+                  );
+                })}
+                {visibleIcons.length === 0 && (
+                  <span className="a-hint">No icons match.</span>
+                )}
+              </div>
+            </div>
+
+            <div className="a-preview" aria-live="polite">
+              <span className="a-preview-cap">Live preview</span>
+              <div className="a-preview-item">
+                <span className="a-preview-tile">
+                  <SelectedIcon aria-hidden="true" />
+                </span>
+                <span className="a-preview-label">
+                  {label.trim() || 'Menu label'}
+                </span>
+              </div>
+              <small className="a-preview-meta">
+                {icon} · {(group ?? '').trim() || 'no group'}
+              </small>
+            </div>
+          </div>
+        </fieldset>
+
+        {/* ---- Page header ---- */}
+        <fieldset className="a-fieldset">
+          <legend className="a-legend">Page header</legend>
+          <div className="a-field">
+            <label htmlFor={`${formId}-title`}>Title</label>
+            <input
+              id={`${formId}-title`}
+              className="a-input"
+              value={title}
+              onChange={(e) => {
+                setTitleTouched(true);
+                setTitle(e.target.value);
+              }}
+              aria-invalid={submitted && !!errors.title}
+            />
+            {err('title')}
+          </div>
+          <div className="a-field">
+            <label htmlFor={`${formId}-subtitle`}>Subtitle</label>
+            <input
+              id={`${formId}-subtitle`}
+              className="a-input"
+              value={subtitle}
+              placeholder="Shown under the title"
+              onChange={(e) => setSubtitle(e.target.value)}
+            />
+          </div>
+        </fieldset>
+
+        {/* ---- Behaviour ---- */}
+        <fieldset className="a-fieldset">
+          <legend className="a-legend">Access &amp; behaviour</legend>
+          <div className="a-toggle-row">
+            <div>
+              <strong>Super-Admin only</strong>
+              <small>Hidden from every other role, regardless of grants.</small>
+            </div>
+            <Switch
+              text="Super-Admin only"
+              checked={superAdminOnly}
+              onChange={setSuperAdminOnly}
+            />
+          </div>
+          <div className="a-toggle-row">
+            <div>
+              <strong>
+                <LayoutDashboard aria-hidden="true" /> This is a Dashboard
+              </strong>
+              <small>
+                Flags the menu as a dashboard view so it can be used as a
+                role&nbsp;landing page.
+              </small>
+            </div>
+            <Switch
+              text="Dashboard"
+              checked={isDashboard}
+              onChange={setIsDashboard}
+            />
+          </div>
+        </fieldset>
+
+        {/* ---- Actions ---- */}
+        <fieldset className="a-fieldset a-actions">
+          <legend className="a-legend">Available actions</legend>
           <span className="a-hint">
             Only these actions appear for this menu in Role Management. Removing
             one clears it from every role.
@@ -284,7 +549,7 @@ function MenuFormModal({
         </fieldset>
 
         <div className="a-field">
-          <label htmlFor={`${formId}-desc`}>Description</label>
+          <label htmlFor={`${formId}-desc`}>Internal description</label>
           <textarea
             id={`${formId}-desc`}
             className="a-input"
@@ -343,23 +608,31 @@ function MenuRow({
   return (
     <div className={`a-row${isChild ? ' child' : ''}${dim ? ' dim' : ''}`}>
       <div className="a-row-main">
-        {!isChild && (
-          <button
-            type="button"
-            className={`a-icon-btn a-chev${expanded ? '' : ' collapsed'}`}
-            onClick={onToggleExpand}
-            aria-expanded={expanded}
-            aria-label={`${expanded ? 'Collapse' : 'Expand'} ${menu.label}`}
-          >
-            <ChevronDown aria-hidden="true" />
-          </button>
-        )}
+        {!isChild &&
+          (childCount > 0 ? (
+            <button
+              type="button"
+              className={`a-icon-btn a-chev${expanded ? '' : ' collapsed'}`}
+              onClick={onToggleExpand}
+              aria-expanded={expanded}
+              aria-label={`${expanded ? 'Collapse' : 'Expand'} ${menu.label}`}
+            >
+              <ChevronDown aria-hidden="true" />
+            </button>
+          ) : (
+            <span className="a-chev-spacer" aria-hidden="true" />
+          ))}
         <span className="d-mini" aria-hidden="true">
           <Icon />
         </span>
         <div className="a-row-text">
           <strong>{menu.label}</strong>
           <code>{menu.path}</code>
+          <small className="a-row-meta">
+            <span>{menu.key || '—'}</span>
+            <span aria-hidden="true">·</span>
+            <span>{menu.group || '—'}</span>
+          </small>
           {menu.description && <small>{menu.description}</small>}
           {menu.revoked && (
             <span className="a-revoked-note">
@@ -376,6 +649,7 @@ function MenuRow({
           ) : (
             <Badge tone="muted">Inactive</Badge>
           )}
+          {menu.isDashboard && <Badge tone="muted">Dashboard</Badge>}
           {menu.superAdminOnly && <Badge tone="super">Super-Admin Only</Badge>}
           {!isChild && childCount > 0 && (
             <Badge tone="muted">
@@ -457,6 +731,8 @@ function MenuRow({
             type="button"
             className="a-btn a-btn--danger"
             onClick={onRevoke}
+            aria-label={`Revoke ${menu.label} for all roles`}
+            title="Revoke for all roles"
           >
             <ShieldOff aria-hidden="true" />
           </button>
@@ -482,7 +758,8 @@ function MenuManagementContent() {
 
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState<StatusFilter>('all');
-  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+  // Collapsed by default: only parents the user opens are tracked.
+  const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set());
   const [form, setForm] = useState<FormTarget | null>(null);
   const [revokeTarget, setRevokeTarget] = useState<MenuItem | null>(null);
 
@@ -493,14 +770,15 @@ function MenuManagementContent() {
     const matches = (m: MenuItem): boolean => {
       const textOk =
         !q ||
-        [m.label, m.path, m.description].some((s) =>
-          s.toLowerCase().includes(q)
+        [m.label, m.path, m.description, m.key, m.group, m.title].some((s) =>
+          (s ?? '').toLowerCase().includes(q)
         );
       const statusOk =
         status === 'all' ||
         (status === 'active' && m.active && !m.revoked) ||
         (status === 'inactive' && !m.active) ||
         (status === 'super-admin-only' && m.superAdminOnly) ||
+        (status === 'dashboard' && m.isDashboard) ||
         (status === 'revoked' && m.revoked);
       return textOk && statusOk;
     };
@@ -531,12 +809,19 @@ function MenuManagementContent() {
   };
 
   const toggleExpand = (id: string) =>
-    setCollapsed((prev) => {
+    setExpandedIds((prev) => {
       const next = new Set(prev);
       if (next.has(id)) next.delete(id);
       else next.add(id);
       return next;
     });
+
+  const topLevel = childrenOf(menus, null);
+  const expandable = topLevel.filter((p) => childrenOf(menus, p.id).length > 0);
+  const allExpanded =
+    expandable.length > 0 && expandable.every((p) => expandedIds.has(p.id));
+  const expandAll = () => setExpandedIds(new Set(expandable.map((p) => p.id)));
+  const collapseAll = () => setExpandedIds(new Set());
 
   const rowDim = (m: MenuItem) =>
     getMenuLock(m, menus) !== null && !m.revoked && m.active === false
@@ -570,11 +855,8 @@ function MenuManagementContent() {
     );
   };
 
-  const topLevel = childrenOf(menus, null);
-
   return (
     <div className="a-page">
-
       <section className="d-card a-card" aria-label="Filters">
         <div className="a-toolbar">
           <label className="a-search">
@@ -583,7 +865,7 @@ function MenuManagementContent() {
             <input
               className="a-input"
               type="search"
-              placeholder="Search by label, path or description"
+              placeholder="Search by label, key, path, group or description"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
             />
@@ -599,6 +881,7 @@ function MenuManagementContent() {
               <option value="active">Active</option>
               <option value="inactive">Inactive</option>
               <option value="super-admin-only">Super-Admin only</option>
+              <option value="dashboard">Dashboards</option>
               <option value="revoked">Revoked</option>
             </select>
           </label>
@@ -616,6 +899,35 @@ function MenuManagementContent() {
             <ListTree aria-hidden="true" />
           </span>
           <h2 id="mm-tree-h">Menu tree</h2>
+          {!loading && menus.length > 0 && (
+            <div className="a-head-actions">
+              <button
+                type="button"
+                className="a-btn a-btn--ghost"
+                onClick={allExpanded ? collapseAll : expandAll}
+                disabled={filtering || expandable.length === 0}
+                title={
+                  filtering
+                    ? 'Groups are expanded while searching or filtering'
+                    : undefined
+                }
+              >
+                {allExpanded ? (
+                  <ChevronsDownUp aria-hidden="true" />
+                ) : (
+                  <ChevronsUpDown aria-hidden="true" />
+                )}
+                {allExpanded ? 'Collapse all' : 'Expand all'}
+              </button>
+              <button
+                type="button"
+                className="a-btn a-btn--primary"
+                onClick={() => setForm({ presetParentId: null })}
+              >
+                <Plus aria-hidden="true" /> New parent menu
+              </button>
+            </div>
+          )}
         </div>
 
         {loading ? (
@@ -656,7 +968,8 @@ function MenuManagementContent() {
         ) : (
           <ul className="a-tree">
             {tree.map(({ parent, kids, allKids }) => {
-              const expanded = filtering || !collapsed.has(parent.id);
+              const expanded = filtering || expandedIds.has(parent.id);
+              const hasPanel = kids.length > 0 || !filtering;
               return (
                 <li key={parent.id} className="a-node">
                   {renderRow(parent, false, topLevel, {
@@ -664,26 +977,31 @@ function MenuManagementContent() {
                     onToggleExpand: () => toggleExpand(parent.id),
                     onAddChild: () => setForm({ presetParentId: parent.id }),
                   })}
-                  {expanded && (kids.length > 0 || !filtering) && (
-                    <ul className="a-children">
-                      {kids.map((kid) => (
-                        <li key={kid.id}>{renderRow(kid, true, allKids)}</li>
-                      ))}
-                      {kids.length === 0 && (
-                        <li className="a-empty-child">
-                          No child menus yet.{' '}
-                          <button
-                            type="button"
-                            className="d-link"
-                            onClick={() =>
-                              setForm({ presetParentId: parent.id })
-                            }
-                          >
-                            Add one
-                          </button>
-                        </li>
-                      )}
-                    </ul>
+                  {hasPanel && (
+                    <div
+                      className={`a-collapse${expanded ? ' open' : ''}`}
+                      aria-hidden={!expanded}
+                    >
+                      <ul className="a-children">
+                        {kids.map((kid) => (
+                          <li key={kid.id}>{renderRow(kid, true, allKids)}</li>
+                        ))}
+                        {kids.length === 0 && (
+                          <li className="a-empty-child">
+                            No child menus yet.{' '}
+                            <button
+                              type="button"
+                              className="d-link"
+                              onClick={() =>
+                                setForm({ presetParentId: parent.id })
+                              }
+                            >
+                              Add one
+                            </button>
+                          </li>
+                        )}
+                      </ul>
+                    </div>
                   )}
                 </li>
               );
@@ -699,6 +1017,10 @@ function MenuManagementContent() {
           onClose={() => setForm(null)}
           onSubmit={(input) => {
             saveMenu(input, form.menu?.id);
+            // reveal the new/edited item's parent so the change is visible
+            if (input.parentId) {
+              setExpandedIds((prev) => new Set(prev).add(input.parentId!));
+            }
             setForm(null);
           }}
         />

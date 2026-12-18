@@ -8,6 +8,7 @@ import {
 import { bugReport } from './bugReportService';
 import { recordApiCall } from '../shared/apiRecorder';
 import { redact, redactUrl } from '../shared/redact';
+import { RetryCircuit } from './requestResilience';
 
 export {
   secureLocalStorageGet,
@@ -60,6 +61,37 @@ export class ApiError extends Error {
     this.body = body;
   }
 }
+
+const CONFIG_CIRCUIT_KEY = 'wps_connect_config_sync_circuit_v1';
+const CONFIG_RETRY_POLICY = { maxRetries: 3, delaysMs: [1000, 3000, 7000] };
+const configBootstrapCircuit = new RetryCircuit<ClientConfig>();
+let configFailureReported = false;
+
+function isTransientConfigFailure(error: unknown): boolean {
+  const status = error instanceof ApiError ? error.status : Number((error as { status?: number })?.status ?? 0);
+  return status === 0 || status >= 500;
+}
+
+function bootstrapWithResilience(suppressAutoReport = false): Promise<ClientConfig> {
+  return configBootstrapCircuit.run(
+    () => bootstrapClient(true),
+    isTransientConfigFailure,
+    CONFIG_RETRY_POLICY,
+    (error) => {
+      try { sessionStorage.setItem(CONFIG_CIRCUIT_KEY, 'open'); } catch { /* storage may be disabled */ }
+      if (!suppressAutoReport && !configFailureReported) {
+        configFailureReported = true;
+        void bugReport.submitException(error, { source: 'config-bootstrap', url: apiUrl('/v1/config/sync') });
+      }
+    }
+  );
+}
+
+try {
+  if (sessionStorage.getItem(CONFIG_CIRCUIT_KEY) === 'open') {
+    configBootstrapCircuit.trip(new ApiError(0, undefined, 'Automatic config sync is paused. Use Retry connection.'));
+  }
+} catch { /* session storage may be disabled */ }
 
 /* ---------- Token store + refresh coordination ---------- */
 
@@ -251,11 +283,12 @@ interface EncryptedPayload {
   ciphertext: string;
   nonce: string;
   ephemeralPriv: CryptoKey;
+  ephemeralPublicKey: string;
 }
 
 /**
  * Encrypts a JSON string with hybrid ECDH + AES-256-GCM.
- * - Fresh ephemeral P-256 keypair per call (forward secrecy per message).
+ * - Uses a fresh ephemeral P-256 keypair for each request attempt (forward secrecy).
  * - ECDH(ephemeral priv, server pub) -> HKDF-SHA256 -> AES-256-GCM key.
  * - `timestamp` (unix seconds) is bound as AAD and into HKDF info, so it
  *   is authenticated without being encrypted and the server can reject
@@ -266,15 +299,19 @@ interface EncryptedPayload {
  */
 async function encryptPayload(
   plainJson: string,
-  timestamp: string
+  timestamp: string,
+  keyPair?: CryptoKeyPair,
+  requestNonce = generateNonce()
 ): Promise<EncryptedPayload> {
   const serverPub = await getServerPublicKey();
-  const nonce = generateNonce();
-  const ephemeral = await crypto.subtle.generateKey(
-    { name: 'ECDH', namedCurve: 'P-256' },
-    false,
-    ['deriveBits']
-  );
+  const nonce = requestNonce;
+  const ephemeral =
+    keyPair ??
+    (await crypto.subtle.generateKey(
+      { name: 'ECDH', namedCurve: 'P-256' },
+      false,
+      ['deriveBits']
+    ));
   const sharedBits = await crypto.subtle.deriveBits(
     { name: 'ECDH', public: serverPub },
     ephemeral.privateKey,
@@ -293,9 +330,13 @@ async function encryptPayload(
   );
   const aad = toABView(strToBytes(timestamp));
 
-  const payloadObj: Record<string, unknown> = plainJson
-    ? JSON.parse(plainJson)
-    : {};
+  const parsedPayload: unknown = plainJson ? JSON.parse(plainJson) : {};
+  const payloadObj: Record<string, unknown> =
+    parsedPayload &&
+    typeof parsedPayload === 'object' &&
+    !Array.isArray(parsedPayload)
+      ? { ...(parsedPayload as Record<string, unknown>) }
+      : { value: parsedPayload };
   payloadObj.client = CLIENT_ID;
   const updatedJson = JSON.stringify(payloadObj);
   const ct = new Uint8Array(
@@ -317,6 +358,7 @@ async function encryptPayload(
     ciphertext: bytesToBase64(combined),
     nonce,
     ephemeralPriv: ephemeral.privateKey,
+    ephemeralPublicKey: bytesToBase64(ephemeralRaw),
   };
 }
 
@@ -414,6 +456,7 @@ function generateRequestId(): string {
 async function refreshAccessToken(suppressAutoReport = false): Promise<string> {
   if (refreshPromise) return refreshPromise;
   refreshPromise = (async () => {
+    let requestHeaders: Record<string, string> = {};
     try {
       if (!refreshToken) throw new ApiError(401, undefined, 'No refresh token');
       const timestamp = Math.floor(Date.now() / 1000).toString();
@@ -421,25 +464,29 @@ async function refreshAccessToken(suppressAutoReport = false): Promise<string> {
         ciphertext: encryptedBody,
         nonce,
         ephemeralPriv,
+        ephemeralPublicKey,
       } = await encryptPayload(
         JSON.stringify({ refresh_token: refreshToken }),
         timestamp
       );
+      const requestId = generateRequestId();
+      requestHeaders = {
+        'Content-Type': 'application/json',
+        'X-Encrypted': 'true',
+        'X-Timestamp': timestamp,
+        'X-Nonce': nonce,
+        'X-Request-ID': requestId,
+        'X-Client-Ephemeral-Pub': ephemeralPublicKey,
+      };
       const response = await fetch(apiUrl('/auth/refresh'), {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Encrypted': 'true',
-          'X-Timestamp': timestamp,
-          'X-Nonce': nonce,
-          'X-Request-ID': generateRequestId(),
-        },
+        headers: requestHeaders,
         body: JSON.stringify({ data: encryptedBody }),
         __skipApiRecorder: true,
       } as RequestInit & { __skipApiRecorder: boolean });
       // Validate the nonce echo to detect tampering on the refresh flow.
       const respNonce = response.headers.get('X-Nonce');
-      if (respNonce && respNonce !== nonce) {
+      if (!respNonce || respNonce !== nonce) {
         throw new ApiError(
           0,
           undefined,
@@ -452,6 +499,9 @@ async function refreshAccessToken(suppressAutoReport = false): Promise<string> {
         parsed = JSON.parse(text);
       } catch {
         parsed = text;
+      }
+      if (parsed !== undefined && !isEnvelope(parsed)) {
+        throw new ApiError(0, parsed, 'Expected an encrypted refresh response');
       }
       // The refresh endpoint uses the same encryption contract; the
       // response envelope is decrypted with the request's ephemeral key.
@@ -478,6 +528,7 @@ async function refreshAccessToken(suppressAutoReport = false): Promise<string> {
           method: 'POST',
           url: apiUrl('/auth/refresh'),
           request: { refresh_token: '[present]' },
+          requestHeaders,
           status: err.status,
           statusText: err.message,
           response: err.body,
@@ -533,6 +584,7 @@ export async function bootstrapClient(
   let response: Response | undefined;
   let responseBody: unknown;
   let exchangeRecorded = false;
+  let requestHeaders: Record<string, string> = {};
   try {
     if (!CLIENT_ID)
       throw new ApiError(0, undefined, 'VITE_CLIENT_ID is not configured');
@@ -547,20 +599,25 @@ export async function bootstrapClient(
     };
     const encrypted = await encryptPayload(
       JSON.stringify(requestBody),
-      timestamp
+      timestamp,
+      undefined,
+      nonce
     );
     assertHttps(url);
+    requestHeaders = {
+      'Content-Type': 'application/json',
+      'X-Encrypted': 'true',
+      'X-Timestamp': timestamp,
+      'X-Nonce': nonce,
+      'X-Request-ID': request_id,
+      'X-Client-Ephemeral-Pub': encrypted.ephemeralPublicKey,
+    };
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), DEFAULT_TIMEOUT_MS);
     try {
       response = await fetch(url, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Timestamp': timestamp,
-          'X-Nonce': nonce,
-          'X-Request-ID': request_id,
-        },
+        headers: requestHeaders,
         body: JSON.stringify({
           client_id: CLIENT_ID,
           signature: encrypted.ciphertext,
@@ -578,11 +635,14 @@ export async function bootstrapClient(
     }
     const parsed = await parseBody(response);
     let result: unknown = parsed;
+    const responseNonce = response.headers.get('X-Nonce');
+    if (!responseNonce || responseNonce !== nonce) {
+      throw new ApiError(0, parsed, 'Bootstrap response nonce mismatch');
+    }
+    if (parsed !== undefined && !isEnvelope(parsed)) {
+      throw new ApiError(0, parsed, 'Expected an encrypted bootstrap response');
+    }
     if (isEnvelope(parsed)) {
-      const responseNonce = response.headers.get('X-Nonce');
-      if (responseNonce !== nonce) {
-        throw new ApiError(0, parsed, 'Bootstrap response nonce mismatch');
-      }
       result = await decryptEnvelope(
         parsed.data,
         response.headers.get('X-Timestamp') ?? timestamp,
@@ -600,13 +660,13 @@ export async function bootstrapClient(
       request: {
         method: 'POST',
         url,
-        headers: { 'content-type': 'application/json' },
+        headers: requestHeaders,
         body: requestBody,
       },
       response: {
         status: response.status,
         statusText: response.statusText,
-        headers: { 'content-type': response.headers.get('content-type') ?? '' },
+        headers: Object.fromEntries(response.headers.entries()),
         body: result,
       },
     });
@@ -688,14 +748,14 @@ export async function bootstrapClient(
         request: {
           method: 'POST',
           url,
-          headers: { 'content-type': 'application/json' },
+          headers: requestHeaders,
           body: requestBody,
         },
         response: {
           status,
           statusText: response?.statusText ?? apiError.message,
           headers: response
-            ? { 'content-type': response.headers.get('content-type') ?? '' }
+            ? Object.fromEntries(response.headers.entries())
             : undefined,
           body: details ?? { message: apiError.message },
         },
@@ -707,6 +767,8 @@ export async function bootstrapClient(
         method: 'POST',
         url,
         request: requestBody,
+        requestHeaders,
+        statusText: response?.statusText ?? apiError.message,
         status,
         response: details ?? { message: apiError.message },
       });
@@ -714,7 +776,6 @@ export async function bootstrapClient(
   }
 }
 
-let bootstrapPromise: Promise<ClientConfig> | null = null;
 let storedTokenLoadPromise: Promise<void> | null = null;
 let startupBootstrapPromise: Promise<ClientConfig> | null = null;
 
@@ -723,11 +784,20 @@ export function initializeClientAuthentication(): Promise<ClientConfig> {
   if (!startupBootstrapPromise) {
     authToken = null;
     refreshToken = null;
-    startupBootstrapPromise = bootstrapClient().finally(() => {
-      startupBootstrapPromise = null;
-    });
+    startupBootstrapPromise = bootstrapWithResilience();
   }
   return startupBootstrapPromise;
+}
+
+/** Resets the startup circuit only when the user explicitly chooses Retry. */
+export function retryClientAuthentication(): Promise<ClientConfig> {
+  configBootstrapCircuit.reset();
+  startupBootstrapPromise = null;
+  configFailureReported = false;
+  try { sessionStorage.removeItem(CONFIG_CIRCUIT_KEY); } catch { /* storage may be disabled */ }
+  authToken = null;
+  refreshToken = null;
+  return initializeClientAuthentication();
 }
 
 export async function ensureClientAuthenticated(
@@ -751,12 +821,7 @@ export async function ensureClientAuthenticated(
   }
   if (storedTokenLoadPromise) await storedTokenLoadPromise;
   if (!authToken || isCurrentTokenExpired(authToken)) {
-    if (!bootstrapPromise) {
-      bootstrapPromise = bootstrapClient(suppressAutoReport).finally(() => {
-        bootstrapPromise = null;
-      });
-    }
-    await bootstrapPromise;
+    await bootstrapWithResilience(suppressAutoReport);
   }
 }
 
@@ -823,6 +888,18 @@ function buildUrl(path: string, query?: RequestOptions['query']): string {
   return `${base}${base.includes('?') ? '&' : '?'}${qs}`;
 }
 
+function setHeader(
+  headers: Record<string, string>,
+  name: string,
+  value: string
+): void {
+  const normalized = name.toLowerCase();
+  for (const existing of Object.keys(headers)) {
+    if (existing.toLowerCase() === normalized) delete headers[existing];
+  }
+  headers[name] = value;
+}
+
 /* ---------- Interceptor pipeline stages ---------- */
 
 function applyAuthHeaders(headers: Record<string, string>): {
@@ -834,9 +911,12 @@ function applyAuthHeaders(headers: Record<string, string>): {
     next['Authorization'] = `Bearer ${authToken}`;
   }
   const timestamp = Math.floor(Date.now() / 1000).toString();
-  if (!next['X-Timestamp']) {
-    next['X-Timestamp'] = timestamp;
-  }
+  // These values identify one wire attempt, so replace caller-supplied or
+  // previous-attempt values every time the interceptor runs.
+  setHeader(next, 'X-Timestamp', timestamp);
+  setHeader(next, 'X-Nonce', generateNonce());
+  setHeader(next, 'X-Request-ID', generateRequestId());
+  setHeader(next, 'X-Encrypted', 'true');
   // Always stamp tenant/user identity on the headers so the backend can
   // scope requests that carry no body (GET/DELETE). The encrypted body also
   // carries these fields for POST/PUT/PATCH; headers are the fallback.
@@ -859,12 +939,16 @@ interface EncryptedRequest {
 async function encryptRequestBody(
   body: unknown,
   headers: Record<string, string>,
-  timestamp: string
+  timestamp: string,
+  keyPair: CryptoKeyPair
 ): Promise<EncryptedRequest> {
   // Inject tenant/user identity into every JSON object body so the backend
   // consistently receives it for authorization scoping. Existing keys win —
   // explicit per-call overrides are not silently clobbered.
-  const withSession = { ...(body as Record<string, unknown>) };
+  const withSession: Record<string, unknown> =
+    body && typeof body === 'object' && !Array.isArray(body)
+      ? { ...(body as Record<string, unknown>) }
+      : { value: body };
   if (
     sessionContext.userId &&
     !('user_id' in withSession) &&
@@ -883,7 +967,9 @@ async function encryptRequestBody(
   const plainJson = JSON.stringify(withSession);
   const { ciphertext, nonce, ephemeralPriv } = await encryptPayload(
     plainJson,
-    timestamp
+    timestamp,
+    keyPair,
+    headers['X-Nonce']
   );
   return {
     body: { data: ciphertext },
@@ -891,11 +977,55 @@ async function encryptRequestBody(
       ...headers,
       'X-Encrypted': 'true',
       'X-Nonce': nonce,
-      'X-Request-ID': generateRequestId(),
     },
     nonce,
     ephemeralPriv,
   };
+}
+
+async function serializeRequestBody(body: unknown): Promise<unknown> {
+  if (body instanceof FormData) {
+    const fields = Object.create(null) as Record<string, string | string[]>;
+    const files: Array<{
+      fieldName: string;
+      fileName: string;
+      mimeType: string;
+      base64: string;
+    }> = [];
+    for (const [fieldName, value] of body.entries()) {
+      if (typeof value === 'string') {
+        const previous = fields[fieldName];
+        fields[fieldName] = Array.isArray(previous)
+          ? [...previous, value]
+          : previous === undefined
+            ? value
+            : [previous, value];
+      } else {
+        files.push({
+          fieldName,
+          fileName: value instanceof File ? value.name : 'blob',
+          mimeType: value.type || 'application/octet-stream',
+          base64: bytesToBase64(new Uint8Array(await value.arrayBuffer())),
+        });
+      }
+    }
+    return { formData: { fields, files } };
+  }
+  if (body instanceof Blob) {
+    return {
+      fileName: body instanceof File ? body.name : 'blob',
+      mimeType: body.type || 'application/octet-stream',
+      base64: bytesToBase64(new Uint8Array(await body.arrayBuffer())),
+    };
+  }
+  if (typeof body === 'string') {
+    try {
+      return JSON.parse(body) as unknown;
+    } catch {
+      return { value: body };
+    }
+  }
+  return body;
 }
 
 async function decryptResponseBody(
@@ -940,31 +1070,42 @@ async function executeWithInterceptors<T>(
   const started = performance.now();
   const method = init.method || 'GET';
   const hasBody = init.body !== undefined && init.body !== null;
-  const isJsonBody =
-    hasBody &&
-    !(init.body instanceof FormData) &&
-    typeof init.body !== 'string';
 
   let headers = { ...init.headers };
-  let body: unknown = init.body;
-  let nonce = '';
-  let ephemeralPriv: CryptoKey | null = null;
+  const clientEphemeralKeyPair = await crypto.subtle.generateKey(
+    { name: 'ECDH', namedCurve: 'P-256' },
+    false,
+    ['deriveBits']
+  );
+  const clientEphemeralPublicKey = new Uint8Array(
+    await crypto.subtle.exportKey('raw', clientEphemeralKeyPair.publicKey)
+  );
+  setHeader(
+    headers,
+    'X-Client-Ephemeral-Pub',
+    bytesToBase64(clientEphemeralPublicKey)
+  );
+  let nonce = headers['X-Nonce'];
+  let ephemeralPriv: CryptoKey | null = clientEphemeralKeyPair.privateKey;
+  let encryptedBody: EncryptedRequest['body'] | undefined;
   let exchangeRecorded = false;
-  if (isJsonBody) {
-    if (!headers['Content-Type']) {
-      headers['Content-Type'] = 'application/json';
-    }
-    const enc = await encryptRequestBody(body, headers, timestamp);
-    body = enc.body;
+  if (hasBody) {
+    for (const key of Object.keys(headers))
+      if (key.toLowerCase() === 'content-type') delete headers[key];
+    headers['Content-Type'] = 'application/json';
+    const serializedBody = await serializeRequestBody(init.body);
+    const enc = await encryptRequestBody(
+      serializedBody,
+      headers,
+      timestamp,
+      clientEphemeralKeyPair
+    );
+    encryptedBody = enc.body;
     headers = enc.headers;
     nonce = enc.nonce;
     ephemeralPriv = enc.ephemeralPriv;
   }
-  const wireBody = hasBody
-    ? body instanceof FormData || typeof body === 'string'
-      ? body
-      : JSON.stringify(body)
-    : undefined;
+  const wireBody = hasBody ? JSON.stringify(encryptedBody) : undefined;
 
   const controller = new AbortController();
   const timeoutMs = init.timeoutMs ?? DEFAULT_TIMEOUT_MS;
@@ -982,20 +1123,24 @@ async function executeWithInterceptors<T>(
       __skipApiRecorder: true,
     } as RequestInit & { __skipApiRecorder: boolean });
     const respTs = response.headers.get('X-Timestamp') ?? timestamp;
-    // For encrypted payloads, validate that the server echoed our X-Nonce
-    // back. A mismatch (or missing echo when we sent one) means the response
-    // was not bound to this request — possible tampering or replay.
-    if (nonce) {
-      const respNonce = response.headers.get('X-Nonce');
-      if (!respNonce || respNonce !== nonce) {
-        throw new ApiError(
-          0,
-          undefined,
-          'Response nonce mismatch — possible tampering detected'
-        );
-      }
+    // Every request carries a nonce, including bodyless requests. The server
+    // must echo it so the response stays bound to this exact request attempt.
+    const respNonce = response.headers.get('X-Nonce');
+    if (!nonce || !respNonce || respNonce !== nonce) {
+      throw new ApiError(
+        0,
+        undefined,
+        'Response nonce mismatch — possible tampering detected'
+      );
     }
     let parsed = await parseBody(response);
+    if (parsed !== undefined && !isEnvelope(parsed)) {
+      throw new ApiError(
+        0,
+        parsed,
+        'Expected an encrypted response envelope'
+      );
+    }
     parsed = await decryptResponseBody(parsed, respTs, ephemeralPriv);
     const responseHeaders = Object.fromEntries(response.headers.entries());
     const requestId =
@@ -1011,7 +1156,7 @@ async function executeWithInterceptors<T>(
           method,
           url,
           headers,
-          body: isJsonBody ? init.body : undefined,
+          body: hasBody ? init.body : undefined,
         },
         response: {
           status: response.status,
@@ -1040,7 +1185,7 @@ async function executeWithInterceptors<T>(
           method,
           url,
           headers,
-          body: isJsonBody ? init.body : undefined,
+          body: hasBody ? init.body : undefined,
         },
         response: {
           status: error instanceof ApiError ? error.status : 0,
@@ -1229,70 +1374,64 @@ async function requestBlob(
   path: string,
   init: RequestOptions = {}
 ): Promise<ApiResponse<Blob>> {
-  const url = buildUrl(path, init.query);
-  const controller = new AbortController();
-  const timeoutMs = init.timeoutMs ?? DEFAULT_TIMEOUT_MS;
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  const onOuterAbort = () => controller.abort();
-  init.signal?.addEventListener('abort', onOuterAbort);
-  try {
-    const { headers } = applyAuthHeaders({ ...init.headers });
-    const response = await fetch(url, {
-      method: init.method || 'GET',
-      headers,
-      signal: controller.signal,
-      __skipApiRecorder: true,
-    } as RequestInit & { __skipApiRecorder: boolean });
-    const result: ApiResponse<Blob> = {
-      data: await response.blob(),
-      status: response.status,
-      statusMessage: response.statusText,
-      headers: Object.fromEntries(response.headers.entries()),
+  const response = await requestWithResponse<unknown>(path, {
+    ...init,
+    method: init.method || 'GET',
+  });
+  if (response.status < 200 || response.status >= 300) {
+    return {
+      ...response,
+      data: new Blob([
+        typeof response.data === 'string'
+          ? response.data
+          : JSON.stringify(response.data ?? ''),
+      ]),
     };
-    if (
-      init.reportErrors !== false &&
-      !isBugReportRequest(url) &&
-      (result.status < 200 || result.status >= 300)
-    ) {
-      void bugReport.submitException(
-        new ApiError(result.status, result.data, result.statusMessage),
-        {
-          source: 'apiClient.download',
-          method: init.method || 'GET',
-          url: redactUrl(buildUrl(path, init.query)),
-          status: result.status,
-          response: '[binary response]',
-        }
-      );
-    }
-    return result;
-  } catch (e) {
-    const apiError =
-      e instanceof ApiError
-        ? e
-        : new ApiError(
-            0,
-            undefined,
-            e instanceof Error ? e.message : 'Network error'
-          );
-    if (
-      init.reportErrors !== false &&
-      !isBugReportRequest(url) &&
-      (apiError.status === 0 || apiError.status >= 500)
-    ) {
-      void bugReport.submitException(apiError, {
+  }
+
+  const payload = response.data;
+  if (!payload || typeof payload !== 'object') {
+    const error = new ApiError(0, payload, 'Invalid encrypted download payload');
+    if (init.reportErrors !== false)
+      void bugReport.submitException(error, {
         source: 'apiClient.download',
         method: init.method || 'GET',
-        url: redactUrl(url),
-        status: apiError.status,
-        response: redact(apiError.body),
+        url: redactUrl(buildUrl(path, init.query)),
+        response: redact(payload),
       });
-    }
-    throw apiError;
-  } finally {
-    clearTimeout(timer);
-    init.signal?.removeEventListener('abort', onOuterAbort);
+    throw error;
   }
+  const file = payload as {
+    content_base64?: unknown;
+    base64?: unknown;
+    mime_type?: unknown;
+    mimeType?: unknown;
+  };
+  const base64 =
+    typeof file.content_base64 === 'string'
+      ? file.content_base64
+      : typeof file.base64 === 'string'
+        ? file.base64
+        : undefined;
+  if (!base64) {
+    const error = new ApiError(0, payload, 'Encrypted download has no base64 content');
+    if (init.reportErrors !== false)
+      void bugReport.submitException(error, {
+        source: 'apiClient.download',
+        method: init.method || 'GET',
+        url: redactUrl(buildUrl(path, init.query)),
+        response: redact(payload),
+      });
+    throw error;
+  }
+  const bytes = base64ToBytes(base64);
+  const mimeType =
+    typeof file.mime_type === 'string'
+      ? file.mime_type
+      : typeof file.mimeType === 'string'
+        ? file.mimeType
+        : 'application/octet-stream';
+  return { ...response, data: new Blob([toABView(bytes)], { type: mimeType }) };
 }
 
 async function requestUpload<T>(

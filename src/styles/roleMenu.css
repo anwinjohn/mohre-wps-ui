@@ -6,6 +6,11 @@
   --a-warn: var(--warn);
   --a-ok: var(--ok);
   --a-radius: 12px;
+  --deep: #264b56;
+  --blue: #367588;
+  --aqua: #18a7b5;
+  --cyan: #00cccc;
+  --mint: #81d8d0;
 }
 
 .a-page {
@@ -63,7 +68,7 @@
   color: #fff;
 }
 .a-btn--primary:hover:not(:disabled) {
-  background: var(--a-brand-dark);
+  background: var(--deep);
 }
 .a-btn--ghost {
   border-color: var(--a-line);
@@ -352,7 +357,7 @@ textarea.a-input {
 .a-modal {
   display: flex;
   flex-direction: column;
-  width: min(560px, 100%);
+  width: min(860px, 100%);
   max-height: calc(100vh - 32px);
   border-radius: 16px;
   background: #fff;
@@ -784,4 +789,186 @@ textarea.a-input {
   .a-split {
     grid-template-columns: 1fr;
   }
+}
+
+/* ─────────────────────────────────────────────────────────────
+   Append to src/styles/roleMenu.css
+   Uses your existing tokens where possible; fallbacks are provided.
+   ───────────────────────────────────────────────────────────── */
+
+/* ---- smooth expand / collapse (no JS height measuring) ---- */
+.a-collapse {
+  display: grid;
+  grid-template-rows: 0fr;
+  visibility: hidden; /* removes collapsed rows from tab order + a11y tree */
+  transition:
+    grid-template-rows 0.28s ease,
+    visibility 0s linear 0.28s;
+}
+.a-collapse.open {
+  grid-template-rows: 1fr;
+  visibility: visible;
+  transition:
+    grid-template-rows 0.28s ease,
+    visibility 0s;
+}
+.a-collapse > .a-children {
+  min-height: 0;
+  overflow: hidden;
+}
+.a-chev-spacer {
+  display: inline-block;
+  width: 32px;
+  flex: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .a-collapse,
+  .a-collapse.open {
+    transition: none;
+  }
+}
+
+/* ---- tree card header actions ---- */
+.d-card-head .a-head-actions {
+  margin-left: auto;
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* ---- row meta (key · group) ---- */
+.a-row-meta {
+  display: inline-flex;
+  gap: 6px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11.5px;
+  opacity: 0.75;
+}
+
+/* ---- form structure ---- */
+.a-fieldset {
+  border: 1px solid var(--a-border, rgba(127, 127, 127, 0.22));
+  border-radius: 12px;
+  padding: 14px 16px 16px;
+  margin: 0;
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+.a-legend {
+  padding: 0 6px;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  opacity: 0.7;
+}
+.a-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+@media (max-width: 560px) {
+  .a-form-grid {
+    grid-template-columns: 1fr;
+  }
+}
+.a-mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+/* ---- toggle rows ---- */
+.a-toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.a-toggle-row > div {
+  display: grid;
+  gap: 2px;
+}
+.a-toggle-row strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+}
+.a-toggle-row strong svg {
+  width: 15px;
+  height: 15px;
+}
+.a-toggle-row small {
+  font-size: 12.5px;
+  opacity: 0.7;
+}
+
+/* ---- icon picker + live preview ---- */
+.a-icon-picker {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 168px;
+  gap: 16px;
+  align-items: start;
+}
+@media (max-width: 560px) {
+  .a-icon-picker {
+    grid-template-columns: 1fr;
+  }
+}
+.a-icon-picker-main {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.a-icon-picker .a-icon-grid {
+  max-height: 168px;
+  overflow-y: auto;
+}
+.a-preview {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px dashed var(--a-border, rgba(127, 127, 127, 0.35));
+  position: sticky;
+  top: 0;
+}
+.a-preview-cap {
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  opacity: 0.6;
+}
+.a-preview-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.a-preview-tile {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  border-radius: 10px;
+  background: var(--a-accent-soft, rgba(79, 70, 229, 0.12));
+  color: var(--a-accent, #4f46e5);
+}
+.a-preview-tile svg {
+  width: 18px;
+  height: 18px;
+}
+.a-preview-label {
+  font-weight: 600;
+  font-size: 14px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.a-preview-meta {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11.5px;
+  opacity: 0.65;
 }

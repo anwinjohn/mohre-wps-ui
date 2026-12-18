@@ -31,7 +31,10 @@ function unwrap<T>(body: unknown): T {
   return body as T;
 }
 
-function assertObject(value: unknown, what: string): value is Record<string, unknown> {
+function assertObject(
+  value: unknown,
+  what: string
+): value is Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value))
     throw new Error(`Unexpected ${what} response from the bug report API`);
   return true;
@@ -40,7 +43,7 @@ function assertObject(value: unknown, what: string): value is Record<string, unk
 export function httpAdminApi(): AdminLogsApi {
   return {
     async listReports(q: ReportQuery): Promise<ReportPage> {
-      const response = await apiClient.get<unknown>('/bug-reports', {
+      const response = await apiClient.get<unknown>('/v1/bug-reports', {
         query: {
           q: q.search || undefined,
           tenantId: q.tenantId || undefined,
@@ -61,7 +64,7 @@ export function httpAdminApi(): AdminLogsApi {
 
     async getReport(id: string): Promise<BugReportRecord> {
       const response = await apiClient.get<unknown>(
-        `/bug-reports/${encodeURIComponent(id)}`
+        `/v1/bug-reports/${encodeURIComponent(id)}`
       );
       const record = unwrap<BugReportRecord>(response.data);
       if (!assertObject(record, 'report') || !record.id)
@@ -71,7 +74,7 @@ export function httpAdminApi(): AdminLogsApi {
 
     async updateReport(id, patch): Promise<BugReportRecord> {
       const response = await apiClient.patch<unknown>(
-        `/bug-reports/${encodeURIComponent(id)}`,
+        `/v1/bug-reports/${encodeURIComponent(id)}`,
         patch
       );
       const record = unwrap<BugReportRecord>(response.data);
@@ -82,7 +85,7 @@ export function httpAdminApi(): AdminLogsApi {
 
     async createTicket(id: string, input: TicketInput): Promise<TicketRef> {
       const response = await apiClient.post<unknown>(
-        `/bug-reports/${encodeURIComponent(id)}/ticket`,
+        `/v1/bug-reports/${encodeURIComponent(id)}/ticket`,
         input,
         { headers: { 'Idempotency-Key': `ticket-${id}` } }
       );
