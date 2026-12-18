@@ -30,7 +30,8 @@ export type PageKey =
   | 'help'
   | 'bugMonitoring'
   | 'menuManagement'
-  | 'roleManagement';
+  | 'roleManagement'
+  | 'notificationBuilder';
 
 export interface AppRoute {
   key: PageKey;
@@ -158,6 +159,16 @@ export const ROUTES: AppRoute[] = [
     group: 'account',
     title: 'Menu Management',
     element: lazy(() => import('../../pages/MenuManagement')),
+  },
+  {
+    key: 'notificationBuilder',
+    path: '/settings/notification-templates',
+    label: 'Notification Builder',
+    icon: ListTree,
+    access: ['admin'],
+    group: 'account',
+    title: 'Notification templates',
+    element: lazy(() => import('../../pages/NotificationBuilder')),
   },
 ];
 

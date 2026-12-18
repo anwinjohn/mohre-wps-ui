@@ -16,6 +16,7 @@ import {
 } from '../data/api';
 import type { AuthContextValue, TenantMembership } from '../types/session';
 import { bugReport, withBugReportOnException } from '../services/bugReportService';
+import { setSessionContext } from '../services/apiClient';
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
@@ -38,6 +39,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
+    setSessionContext({
+      userId: user?.id ?? null,
+      organisationId: tenantId,
+    });
     if (!user) {
       bugReport.clearContext('userId', 'userName', 'userEmail', 'tenantId', 'tenantName');
       return;

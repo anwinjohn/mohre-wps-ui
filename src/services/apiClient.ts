@@ -104,9 +104,9 @@ let sessionContext: SessionContextValue = {
 };
 
 /**
- * Pushed in by the SessionProvider so the HTTP interceptor can stamp
- * tenant/user identity into every request body without calling useSession()
- * (a React hook) outside a component.
+ * Pushed in by AuthProvider so the HTTP interceptor can stamp
+ * the active tenant and user onto requests without reading React context
+ * directly inside the API client.
  */
 export function setSessionContext(value: SessionContextValue): void {
   sessionContext = value;
