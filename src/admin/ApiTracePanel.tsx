@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { ChevronRight, Copy } from 'lucide-react';
 import type { ApiCall } from '../shared/bugReportTypes';
 import { notify } from '../services';

@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
-import { routeAllows, ROUTE_MAP, HOME_PATH } from '../routing/routes';
+import { routeAllows, ROUTE_MAP, HOME_PATH } from '../components/layout/Sidebar';
 import { logPageAccess } from '../data/api';
 import { useAuth } from '../context/AuthContext';
 

@@ -132,18 +132,20 @@ button {
   align-items: flex-end;
   gap: 4px;
   padding-right: 18px;
-  border-right: 1px solid rgba(255, 255, 255, 0.55);
+  border-right: 1px solid rgba(12, 11, 11, 0.55);
   text-align: right;
 }
 .ministry-ar {
-  font-size: 17px;
+  font-size: 12px;
   font-weight: 700;
   line-height: 1.35;
+  color: #111212;
 }
 .ministry-en {
   font-size: 12px;
+  font-weight: 700;
   line-height: 1.35;
-  color: #eaffff;
+  color: #111212;
 }
 .ministry-emblem {
   width: 54px;
@@ -161,7 +163,7 @@ button {
   padding: 11vh 0 22px;
 }
 .hero-copy {
-  max-width: 640px;
+  max-width: 700px;
   margin: 0 0 clamp(28px, 5vh, 52px);
 }
 .hero-copy h2 {
@@ -864,5 +866,16 @@ h1 {
   }
   .captcha-field {
     flex-basis: 100%;
+  }
+
+  .no-scrollbar {
+    overflow: auto;
+    scrollbar-width: none; /* Firefox, Chrome 121+, Safari 18.2+ */
+    -ms-overflow-style: none; /* Legacy Edge & IE */
+  }
+
+  /* Older Chrome, Safari, and Opera */
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
   }
 }

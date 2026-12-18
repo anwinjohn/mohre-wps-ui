@@ -7,14 +7,10 @@ import {
 } from 'react';
 import type { LucideIcon } from 'lucide-react';
 import {
-  LayoutDashboard,
-  Users,
   ShieldCheck,
   Landmark,
   BarChart3,
   Bell,
-  Settings,
-  LifeBuoy,
   ChevronDown,
   Menu,
   X,
@@ -40,20 +36,16 @@ import { fetchDashboard } from '../data/data';
 import type { DashboardData, Session, Tenant } from '../types/session';
 import { AppLayout } from '../components/layout/AppLayout';
 import { useShellSession } from '../hooks/useShellSession';
-import { useAuth } from '../context/AuthContext';
 import bannerImage from '../assets/header_banner.webp';
 import '../styles/dashboard.css';
+import { ROUTES } from '../components/layout/Sidebar';
 
-const NAV = [
-  { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
-  { id: 'employees', label: 'Employees', icon: Users },
-  { id: 'wps', label: 'WPS Services', icon: ShieldCheck },
-  { id: 'mohre', label: 'MOHRE Services', icon: Landmark },
-  { id: 'reports', label: 'Reports & Analytics', icon: BarChart3 },
-  { id: 'notifications', label: 'Notifications', icon: Bell, badge: 3 },
-  { id: 'settings', label: 'Settings', icon: Settings },
-  { id: 'help', label: 'Help & Support', icon: LifeBuoy },
-];
+const NAV = ROUTES.map(({ key, label, icon, badge }) => ({
+  id: key,
+  label,
+  icon,
+  badge,
+}));
 
 const SERVICES = [
   {
@@ -390,51 +382,83 @@ function Header({
   menuOpen: boolean;
 }) {
   return (
-    <header
-      className="d-header"
-      style={{ backgroundImage: `url(${bannerImage})` }}
-    >
+    <header className="d-header" style={{ backgroundImage: `url(${bannerImage})` }}>
       <div className="d-header-bar">
-        <button
-          type="button"
-          className="d-glass d-icon d-burger"
-          onClick={onMenu}
-          aria-label="Open navigation"
-          aria-expanded={menuOpen}
-          aria-controls="d-sidebar"
-        >
+        <button type="button" className="d-glass d-icon d-burger" onClick={onMenu} aria-label="Open navigation" aria-expanded={menuOpen} aria-controls="d-sidebar">
           <Menu />
         </button>
         <div className="d-header-actions">
-          <button
-            type="button"
-            className="d-glass d-icon d-bell"
-            aria-label="Notifications, 3 unread"
-          >
-            <Bell />
-            <i aria-hidden="true" />
-          </button>
-          <TenantMenu
-            session={session}
-            tenant={tenant}
-            onSwitch={onSwitch}
-            onSignOut={onSignOut}
-          />
+          <button type="button" className="d-glass d-icon d-bell" aria-label="Notifications, 3 unread"><Bell /><i aria-hidden="true" /></button>
+          <TenantMenu session={session} tenant={tenant} onSwitch={onSwitch} onSignOut={onSignOut} />
         </div>
       </div>
-      <div className="d-greeting">
-        <h1>
-          Welcome back, <span>{session.user.name}</span>
-        </h1>
-        {/* <p>
-          Manage your workforce, track WPS status and access MoHRE services —
-          all in one place.
-        </p>
-        <div className="d-rule" aria-hidden="true" /> */}
-      </div>
+      <div className="d-greeting"><h1>Welcome back, <span>{session.user.name}</span></h1></div>
     </header>
   );
 }
+
+// Previous header implementation retained below for reference.
+// function Header({
+//   session,
+//   tenant,
+//   onSwitch,
+//   onSignOut,
+//   onMenu,
+//   menuOpen,
+// }: {
+//   session: Session;
+//   tenant: Tenant;
+//   onSwitch: (id: string) => void;
+//   onSignOut: () => void;
+//   onMenu: () => void;
+//   menuOpen: boolean;
+// }) {
+//   return (
+//     <header
+//       className="d-header"
+//       style={{ backgroundImage: `url(${bannerImage})` }}
+//     >
+//       <div className="d-header-bar">
+//         <button
+//           type="button"
+//           className="d-glass d-icon d-burger"
+//           onClick={onMenu}
+//           aria-label="Open navigation"
+//           aria-expanded={menuOpen}
+//           aria-controls="d-sidebar"
+//         >
+//           <Menu />
+//         </button>
+//         <div className="d-header-actions">
+//           <button
+//             type="button"
+//             className="d-glass d-icon d-bell"
+//             aria-label="Notifications, 3 unread"
+//           >
+//             <Bell />
+//             <i aria-hidden="true" />
+//           </button>
+//           <TenantMenu
+//             session={session}
+//             tenant={tenant}
+//             onSwitch={onSwitch}
+//             onSignOut={onSignOut}
+//           />
+//         </div>
+//       </div>
+//       <div className="d-greeting">
+//         <h1>
+//           Welcome back, <span>{session.user.name}</span>
+//         </h1>
+//         {/* <p>
+//           Manage your workforce, track WPS status and access MoHRE services —
+//           all in one place.
+//         </p>
+//         <div className="d-rule" aria-hidden="true" /> */}
+//       </div>
+//     </header>
+//   );
+// }
 
 /* ---------------- cards ---------------- */
 function Sparkline({ values }: { values: number[] }) {
@@ -826,7 +850,7 @@ function Skeleton() {
 }
 
 /* ---------------- page ---------------- */
-function DashboardView({
+export function DashboardView({
   session,
   onSignOut,
   onSwitchTenant,

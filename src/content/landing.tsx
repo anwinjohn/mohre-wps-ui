@@ -60,9 +60,9 @@ export const services: ServiceItem[] = [
     icon: ScanFace,
     title: (
       <>
-        EFR Integrated
+        Verified Identity,
         <br />
-        for better Security
+        Powered by EFR
       </>
     ),
   },

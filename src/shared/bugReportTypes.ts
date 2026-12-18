@@ -17,7 +17,50 @@ export interface ClientInfo {
   browser: string;
 }
 
+export interface RuntimeDiagnostics {
+  environment: string;
+  secureContext: boolean;
+  online: boolean;
+  cookiesEnabled: boolean;
+  visibilityState: DocumentVisibilityState;
+  devicePixelRatio: number;
+  hardwareConcurrency?: number;
+  deviceMemoryGb?: number;
+  connection?: {
+    effectiveType?: string;
+    rttMs?: number;
+    downlinkMbps?: number;
+    saveData?: boolean;
+  };
+  navigation?: {
+    type: string;
+    redirectCount: number;
+    transferSize?: number;
+    domInteractiveMs?: number;
+    domContentLoadedMs?: number;
+    loadEventMs?: number;
+  };
+  serviceWorkerControlled: boolean;
+  indexedDbAvailable: boolean;
+  cryptoSubtleAvailable: boolean;
+}
+
+export interface ExceptionDetails {
+  name: string;
+  stack?: string;
+  source?: string;
+  status?: number;
+  code?: string;
+  cause?: { name?: string; message: string };
+}
+
 export interface ReportContext {
+  reportId?: string;
+  reportType?: 'manual' | 'automatic';
+  appVersion?: string;
+  environment?: string;
+  diagnostics?: RuntimeDiagnostics;
+  exception?: ExceptionDetails;
   page: string;
   client: ClientInfo;
   userId: string;
@@ -25,6 +68,7 @@ export interface ReportContext {
   userEmail: string;
   tenantId: string;
   tenantName: string;
+  clientId: string;
   url: string;
   userAgent: string;
   submittedAt: string;

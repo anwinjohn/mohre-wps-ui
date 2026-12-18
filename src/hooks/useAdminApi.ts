@@ -9,6 +9,7 @@ import type {
   TicketRef,
 } from '../types/bugtypes';
 import { buildMockReports } from '../shared/mockData';
+import { request, type HttpMethod } from '../services/apiClient';
 
 const delay = (ms = 250) => new Promise((r) => setTimeout(r, ms));
 const RANGE_MS = { '24h': 864e5, '7d': 6048e5, '30d': 2592e6 } as const;
@@ -139,20 +140,17 @@ export function httpAdminApi(
 ): AdminLogsApi {
   const call = async <T>(path: string, init: RequestInit = {}): Promise<T> => {
     const token = opts.getToken?.();
-    const res = await fetch(`${baseUrl}${path}`, {
+    const headers = Object.fromEntries(new Headers(init.headers).entries());
+    headers['Content-Type'] ??= 'application/json';
+    if (token) headers.Authorization = `Bearer ${token}`;
+    const body =
+      typeof init.body === 'string' ? JSON.parse(init.body) : init.body;
+    return request<T>(`${baseUrl.replace(/\/$/, '')}${path}`, {
+      method: (init.method ?? 'GET') as HttpMethod,
+      headers,
+      body,
       credentials: 'include',
-      ...init,
-      headers: {
-        'Content-Type': 'application/json',
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        ...init.headers,
-      },
     });
-    if (!res.ok)
-      throw Object.assign(new Error(`Request failed (${res.status})`), {
-        status: res.status,
-      });
-    return res.status === 204 ? (undefined as T) : ((await res.json()) as T);
   };
   return {
     listReports: (q) =>

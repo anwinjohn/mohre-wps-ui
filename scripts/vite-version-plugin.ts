@@ -1,5 +1,5 @@
 // scripts/vite-version-plugin.ts
-import { Plugin } from 'vite';
+import type { Plugin } from 'vite';
 
 export function viteVersionPlugin(): Plugin {
   let version = '';
@@ -24,7 +24,7 @@ export function viteVersionPlugin(): Plugin {
       );
     },
     
-    generateBundle(options: any, bundle: any) {
+    generateBundle() {
       const versionInfo = {
         version: version,
         timestamp: new Date().toISOString(),

@@ -6,6 +6,7 @@ const calls: ApiCall[] = [];
 let seq = 0;
 let ignore = /bug-reports/;
 let installed = false;
+let onFailure: ((call: ApiCall) => void) | undefined;
 
 type NewCall = Omit<ApiCall, 'id' | 'at' | 'failed'> & {
   at?: string;
@@ -13,12 +14,14 @@ type NewCall = Omit<ApiCall, 'id' | 'at' | 'failed'> & {
 };
 
 /** Record one API call (use from axios interceptors / API clients; fetch is recorded automatically). */
-export function recordApiCall(c: NewCall): void {
-  calls.push({
+export function recordApiCall(c: NewCall): ApiCall {
+  const recorded: ApiCall = {
     ...c,
     id: `call-${++seq}`,
     at: c.at ?? new Date().toISOString(),
-    failed: c.failed ?? (c.response.status === 0 || c.response.status >= 400),
+    failed:
+      c.failed ??
+      (c.response.status < 200 || c.response.status >= 300),
     request: {
       ...c.request,
       url: redactUrl(c.request.url),
@@ -30,8 +33,10 @@ export function recordApiCall(c: NewCall): void {
       headers: c.response.headers && redactHeaders(c.response.headers),
       body: capBody(redact(c.response.body)),
     },
-  });
+  };
+  calls.push(recorded);
   if (calls.length > MAX_KEPT) calls.shift();
+  return recorded;
 }
 
 export const getApiTrace = (n = 5): ApiCall[] => calls.slice(-n);
@@ -49,13 +54,19 @@ const parse = (text: string | undefined): unknown => {
 };
 
 /** Patches window.fetch once so JSON requests/responses are recorded automatically. */
-export function installFetchRecorder(opts: { ignore?: RegExp } = {}): void {
+export function installFetchRecorder(opts: {
+  ignore?: RegExp;
+  onFailure?: (call: ApiCall) => void;
+} = {}): void {
   if (installed || typeof window === 'undefined') return;
   installed = true;
   if (opts.ignore) ignore = opts.ignore;
+  onFailure = opts.onFailure;
   const original = window.fetch.bind(window);
 
   window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    if ((init as (RequestInit & { __skipApiRecorder?: boolean }) | undefined)?.__skipApiRecorder)
+      return original(input, init);
     const url =
       typeof input === 'string'
         ? input
@@ -90,7 +101,7 @@ export function installFetchRecorder(opts: { ignore?: RegExp } = {}): void {
           isJson && small
             ? parse(await clone.text().catch(() => ''))
             : undefined;
-        recordApiCall({
+        const recorded = recordApiCall({
           durationMs,
           correlationId:
             clone.headers.get('x-request-id') ??
@@ -106,10 +117,17 @@ export function installFetchRecorder(opts: { ignore?: RegExp } = {}): void {
             body,
           },
         });
+        if (clone.status < 200 || clone.status >= 300) {
+          try {
+            onFailure?.(recorded);
+          } catch {
+            // Telemetry must not change the original fetch result.
+          }
+        }
       })();
       return res;
     } catch (err) {
-      recordApiCall({
+      const recorded = recordApiCall({
         durationMs: Math.round(performance.now() - started),
         request: { method, url, headers: reqHeaders, body: reqBody },
         response: {
@@ -118,6 +136,11 @@ export function installFetchRecorder(opts: { ignore?: RegExp } = {}): void {
           body: { message: err instanceof Error ? err.message : String(err) },
         },
       });
+      try {
+        onFailure?.(recorded);
+      } catch {
+        // Telemetry must not replace the original network error.
+      }
       throw err;
     }
   }) as typeof window.fetch;

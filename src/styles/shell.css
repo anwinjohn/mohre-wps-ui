@@ -45,7 +45,15 @@
   z-index: 35;
   width: min(380px, calc(100vw - 32px));
   padding: 8px;
+  overflow: auto;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
 }
+
+.d-notif-panel::-webkit-scrollbar {
+  display: none;
+}
+
 .d-notif-panel:focus {
   outline: none;
 }
@@ -92,7 +100,13 @@
   padding: 0;
   max-height: min(60vh, 380px);
   overflow-y: auto;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
 }
+.d-notif-panel .d-notif-list::-webkit-scrollbar {
+  display: none;
+}
+
 .d-notif-panel .d-notif-item {
   display: grid;
   grid-template-columns: auto 1fr auto;

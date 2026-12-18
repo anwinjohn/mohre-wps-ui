@@ -268,6 +268,8 @@ export function ReportDetail({
               <section>
                 <h3>Reporter</h3>
                 <dl>
+                  <Field label="Report type">{c.reportType}</Field>
+                  <Field label="Report ID"><code>{c.reportId}</code></Field>
                   <Field label="Name">{c.userName}</Field>
                   <Field label="Email">
                     {c.userEmail && (
@@ -316,11 +318,102 @@ export function ReportDetail({
                   <Field label="Language">{c.client.language}</Field>
                   <Field label="Viewport">{c.client.viewport}</Field>
                   <Field label="Screen">{c.client.screen}</Field>
+                  <Field label="App version">{c.appVersion}</Field>
+                  <Field label="Environment">{c.environment}</Field>
                   <Field label="User agent">
                     <span className="ad-break ad-small">{c.userAgent}</span>
                   </Field>
                 </dl>
               </section>
+              {c.diagnostics && (
+                <section>
+                  <h3>Runtime diagnostics</h3>
+                  <dl>
+                    <Field label="Network">
+                      {c.diagnostics.online ? 'Online' : 'Offline'}
+                      {c.diagnostics.connection?.effectiveType
+                        ? ` · ${c.diagnostics.connection.effectiveType}`
+                        : ''}
+                    </Field>
+                    <Field label="Round trip time">
+                      {c.diagnostics.connection?.rttMs !== undefined
+                        ? `${c.diagnostics.connection.rttMs} ms`
+                        : undefined}
+                    </Field>
+                    <Field label="Downlink">
+                      {c.diagnostics.connection?.downlinkMbps !== undefined
+                        ? `${c.diagnostics.connection.downlinkMbps} Mbps`
+                        : undefined}
+                    </Field>
+                    <Field label="Page visibility">
+                      {c.diagnostics.visibilityState}
+                    </Field>
+                    <Field label="Pixel ratio">
+                      {c.diagnostics.devicePixelRatio}
+                    </Field>
+                    <Field label="Navigation type">
+                      {c.diagnostics.navigation?.type}
+                    </Field>
+                    <Field label="Page load">
+                      {c.diagnostics.navigation?.loadEventMs !== undefined
+                        ? `${c.diagnostics.navigation.loadEventMs} ms`
+                        : undefined}
+                    </Field>
+                    <Field label="DOM ready">
+                      {c.diagnostics.navigation?.domContentLoadedMs !==
+                      undefined
+                        ? `${c.diagnostics.navigation.domContentLoadedMs} ms`
+                        : undefined}
+                    </Field>
+                    <Field label="Redirects">
+                      {c.diagnostics.navigation?.redirectCount}
+                    </Field>
+                    <Field label="Transfer size">
+                      {c.diagnostics.navigation?.transferSize !== undefined
+                        ? `${c.diagnostics.navigation.transferSize} bytes`
+                        : undefined}
+                    </Field>
+                    <Field label="Logical cores">
+                      {c.diagnostics.hardwareConcurrency}
+                    </Field>
+                    <Field label="Device memory">
+                      {c.diagnostics.deviceMemoryGb !== undefined
+                        ? `${c.diagnostics.deviceMemoryGb} GB`
+                        : undefined}
+                    </Field>
+                    <Field label="Secure context">
+                      {String(c.diagnostics.secureContext)}
+                    </Field>
+                    <Field label="Cookies enabled">
+                      {String(c.diagnostics.cookiesEnabled)}
+                    </Field>
+                    <Field label="Service worker">
+                      {String(c.diagnostics.serviceWorkerControlled)}
+                    </Field>
+                    <Field label="IndexedDB">
+                      {String(c.diagnostics.indexedDbAvailable)}
+                    </Field>
+                    <Field label="Web Crypto">
+                      {String(c.diagnostics.cryptoSubtleAvailable)}
+                    </Field>
+                  </dl>
+                </section>
+              )}
+              {c.exception && (
+                <section className="ad-errbox">
+                  <h3>Exception details</h3>
+                  <dl>
+                    <Field label="Type">{c.exception.name}</Field>
+                    <Field label="Source">{c.exception.source}</Field>
+                    <Field label="Status">{c.exception.status}</Field>
+                    <Field label="Code">{c.exception.code}</Field>
+                    <Field label="Cause">{c.exception.cause?.message}</Field>
+                  </dl>
+                  {c.exception.stack && (
+                    <code>{c.exception.stack}</code>
+                  )}
+                </section>
+              )}
             </div>
           </div>
         )}

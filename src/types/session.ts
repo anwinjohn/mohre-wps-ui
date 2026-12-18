@@ -9,7 +9,7 @@ export type Session = {
   tenants: Tenant[];
 };
 
-export type LoginMode = 'login' | 'register';
+export type LoginMode = 'login' | 'onboarding';
 
 export type DashboardData = {
   employees: { total: number; delta: number; trend: number[] };

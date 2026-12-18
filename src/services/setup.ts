@@ -4,10 +4,61 @@
  */
 import { notify } from './notificationService';
 import { bugReport, httpTransport, type ApiExchange } from './bugReportService';
+import { installFetchRecorder } from '../shared/apiRecorder';
+import { preloadScreenshotLib } from '../shared/screenshot';
 
-const bugReportUrl = import.meta.env.VITE_BUG_REPORT_API_URL;
+installFetchRecorder({
+  ignore: /bug-reports/,
+  onFailure: (call) => {
+    const status = call.response.status;
+    const reason =
+      status === 0
+        ? String(
+            (call.response.body as { message?: unknown } | undefined)?.message ??
+              'Network request failed'
+          )
+        : `HTTP ${status} ${call.response.statusText ?? ''}`.trim();
+    void bugReport.submitException(new Error(reason), {
+      source: 'fetch',
+      method: call.request.method,
+      url: call.request.url,
+      request: call.request.body,
+      requestHeaders: call.request.headers,
+      status,
+      statusText: call.response.statusText,
+      response: call.response.body,
+      responseHeaders: call.response.headers,
+      durationMs: call.durationMs,
+      correlationId: call.correlationId,
+      at: call.at,
+    });
+  },
+});
+preloadScreenshotLib();
+
+const bugReportUrl = import.meta.env.VITE_BUG_REPORT_URL;
 if (bugReportUrl)
   bugReport.configure({ transport: httpTransport(bugReportUrl) });
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('error', (event) => {
+    const error =
+      event.error instanceof Error
+        ? event.error
+        : new Error(event.message || 'Uncaught browser error');
+    void bugReport.submitException(error, {
+      source: 'window.error',
+      url: event.filename,
+      response: { line: event.lineno, column: event.colno },
+    });
+  });
+
+  window.addEventListener('unhandledrejection', (event) => {
+    void bugReport.submitException(event.reason, {
+      source: 'unhandledrejection',
+    });
+  });
+}
 
 // 1) Notifications -> Bug report: every error toast offers "Report a Bug".
 notify.configure({

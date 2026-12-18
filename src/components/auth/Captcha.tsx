@@ -1,80 +1,25 @@
-import { useCallback, useEffect, useId, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { RefreshCw, ShieldAlert, CheckCircle2 } from 'lucide-react';
-
-const CAPTCHA_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
-const CAPTCHA_LENGTH = 5;
-
-function randomInts(n: number, max: number) {
-  const buf = new Uint32Array(n);
-  (globalThis.crypto || window.crypto).getRandomValues(buf);
-  return Array.from(buf, (v) => v % max);
-}
-
-function generateCaptcha() {
-  const chars = randomInts(CAPTCHA_LENGTH, CAPTCHA_CHARS.length).map(
-    (i) => CAPTCHA_CHARS[i]
-  );
-  const jitter = randomInts(CAPTCHA_LENGTH * 2 + 12, 1000).map((v) => v / 1000);
-  return { code: chars.join(''), jitter };
-}
-
-type CaptchaImageProps = { code: string; jitter: number[] };
-
-function CaptchaImage({ code, jitter }: CaptchaImageProps) {
-  const w = 190,
-    h = 58,
-    step = w / (code.length + 1);
-  return (
-    <svg
-      className="captcha-svg"
-      viewBox={`0 0 ${w} ${h}`}
-      role="img"
-      aria-label="CAPTCHA code image"
-    >
-      <rect width={w} height={h} fill="#eef9fa" />
-      {[0, 1, 2, 3].map((i) => (
-        <path
-          key={i}
-          fill="none"
-          stroke="#18A7B5"
-          strokeOpacity=".45"
-          strokeWidth="1.6"
-          d={`M0 ${8 + jitter[i] * 42} C ${50 + jitter[i + 4] * 30} ${
-            jitter[i + 8] * h
-          }, ${110 + jitter[i + 8] * 30} ${jitter[i + 4] * h}, ${w} ${
-            8 + jitter[i + 8] * 42
-          }`}
-        />
-      ))}
-      {code.split('').map((ch, i) => {
-        const r = (jitter[i + 12] - 0.5) * 34;
-        const x = step * (i + 1),
-          y = 38 + (jitter[i + 12 + code.length] - 0.5) * 10;
-        return (
-          <text
-            key={i}
-            x={x}
-            y={y}
-            textAnchor="middle"
-            fontSize="30"
-            fontWeight="800"
-            fontFamily="Inter, Arial, sans-serif"
-            fill={i % 2 ? '#264B56' : '#367588'}
-            transform={`rotate(${r} ${x} ${y})`}
-          >
-            {ch}
-          </text>
-        );
-      })}
-    </svg>
-  );
-}
+import { captchaApi } from '../../services/captchaApi';
+import type { CaptchaChallenge } from '../../types/onboarding';
 
 type CaptchaProps = {
   value: string;
   onChange: (v: string) => void;
-  onValidChange: (valid: boolean) => void;
+  /** `token` is the single-use proof to send with the login / registration request. */
+  onValidChange: (valid: boolean, token?: string) => void;
   resetKey?: number;
+};
+
+type State = 'loading' | 'idle' | 'checking' | 'valid' | 'wrong' | 'error';
+
+const MESSAGES: Record<State, string> = {
+  loading: 'Loading a new code…',
+  idle: 'Type the characters above.',
+  checking: 'Checking…',
+  valid: 'Verified.',
+  wrong: "Code doesn't match. Try again or generate a new code.",
+  error: 'Could not load the code. Select refresh to try again.',
 };
 
 export default function Captcha({
@@ -83,55 +28,100 @@ export default function Captcha({
   onValidChange,
   resetKey,
 }: CaptchaProps) {
-  const [captcha, setCaptcha] = useState(generateCaptcha);
+  const [challenge, setChallenge] = useState<CaptchaChallenge | null>(null);
+  const [state, setState] = useState<State>('loading');
   const inputId = useId();
+  const loadId = useRef(0);
+  const verifyId = useRef(0);
+  const cb = useRef({ onChange, onValidChange });
+  cb.current = { onChange, onValidChange };
 
-  const refresh = useCallback(() => {
-    setCaptcha(generateCaptcha());
-    onChange('');
-  }, [onChange]);
+  const load = useCallback(async () => {
+    const id = ++loadId.current;
+    verifyId.current++;
+    setState('loading');
+    setChallenge(null);
+    cb.current.onChange('');
+    cb.current.onValidChange(false);
+    try {
+      const c = await captchaApi.generate();
+      if (id !== loadId.current) return;
+      setChallenge(c);
+      setState('idle');
+    } catch {
+      if (id === loadId.current) setState('error');
+    }
+  }, []);
 
   useEffect(() => {
-    if (resetKey) refresh();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [resetKey]);
+    void load();
+  }, [load, resetKey]);
 
-  const typed = value.trim();
-  const valid = typed.toUpperCase() === captcha.code;
-  const wrong = typed.length >= CAPTCHA_LENGTH && !valid;
+  const handleChange = async (raw: string) => {
+    cb.current.onChange(raw);
+    const typed = raw.trim();
+    const id = ++verifyId.current;
+    if (!challenge || typed.length !== challenge.length) {
+      if (state === 'valid' || state === 'wrong') setState('idle');
+      cb.current.onValidChange(false);
+      return;
+    }
+    setState('checking');
+    try {
+      const res = await captchaApi.verify(challenge.challengeId, typed);
+      if (id !== verifyId.current) return;
+      if (res.valid) {
+        setState('valid');
+        cb.current.onValidChange(true, res.token);
+      } else if (res.expired) {
+        void load();
+      } else {
+        setState('wrong');
+        cb.current.onValidChange(false);
+      }
+    } catch {
+      if (id === verifyId.current) setState('error');
+    }
+  };
 
-  useEffect(() => {
-    onValidChange(valid);
-  }, [valid, onValidChange]);
+  const wrong = state === 'wrong';
+  const valid = state === 'valid';
 
   return (
-    <div className="captcha" role="group" aria-labelledby={`${inputId}-label`}>
-      <div className="captcha-label" id={`${inputId}-label`} />
+    <div className="captcha" role="group" aria-label="Security check">
+      <div className="captcha-label" />
       <div className="captcha-row">
         <div className="captcha-image">
-          <CaptchaImage {...captcha} />
+          {challenge ? (
+            <img
+              className="captcha-svg"
+              src={challenge.image}
+              alt="CAPTCHA code image"
+            />
+          ) : (
+            <div className="captcha-svg" aria-hidden="true" />
+          )}
         </div>
         <button
           type="button"
           className="captcha-refresh"
-          onClick={refresh}
+          onClick={() => void load()}
           aria-label="Generate a new CAPTCHA code"
           title="New code"
         >
           <RefreshCw aria-hidden="true" />
         </button>
         <label
-          className={`field captcha-field${valid ? ' is-valid' : ''}${
-            wrong ? ' is-invalid' : ''
-          }`}
+          className={`field captcha-field${valid ? ' is-valid' : ''}${wrong ? ' is-invalid' : ''}`}
           htmlFor={inputId}
         >
           <input
             id={inputId}
             value={value}
-            onChange={(e) => onChange(e.target.value)}
+            onChange={(e) => void handleChange(e.target.value)}
             placeholder="Enter code"
-            maxLength={CAPTCHA_LENGTH}
+            maxLength={challenge?.length ?? 5}
+            disabled={!challenge}
             autoComplete="off"
             autoCapitalize="characters"
             spellCheck="false"
@@ -148,16 +138,12 @@ export default function Captcha({
         </label>
       </div>
       <p
-        className={`captcha-msg${wrong ? ' bad' : ''}`}
+        className={`captcha-msg${wrong || state === 'error' ? ' bad' : ''}`}
         id={`${inputId}-msg`}
         role="status"
         aria-live="polite"
       >
-        {wrong
-          ? "Code doesn't match. Try again or generate a new code."
-          : valid
-            ? 'Verified.'
-            : 'Type the characters above.'}
+        {MESSAGES[state]}
       </p>
     </div>
   );

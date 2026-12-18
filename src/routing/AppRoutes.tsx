@@ -1,6 +1,6 @@
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { useEffect, Suspense } from 'react';
-import { ROUTES, ROUTE_MAP, HOME_PATH } from './routes';
+import { ROUTES, ROUTE_MAP, HOME_PATH } from '../components/layout/Sidebar';
 import { ProtectedRoute, RequireAuth } from './ProtectedRoute';
 import { useAuth } from '../context/AuthContext';
 import LoginPage from '../pages/Login';

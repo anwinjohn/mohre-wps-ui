@@ -3,7 +3,7 @@
  * This is a first line of defence: the server must redact again.
  */
 export const redaction = {
-  keys: /(pass(word)?|pwd|token|secret|authorization|cookie|api[-_]?key|otp|pin|cvv|cvc|card|iban|account.?(no|number)|emirates.?id|passport|ssn)/i,
+  keys: /(pass(word)?|pwd|token|secret|authorization|auth|cookie|api[-_]?key|private[-_]?key|credential|captcha|csrf|session|jwt|bearer|otp|one[-_]?time[-_]?code|pin|cvv|cvc|card|iban|account.?(no|number)|emirates.?id|passport|ssn|server_ecdh_public_key|algorithm)/i,
   maxString: 2000,
   maxItems: 50,
   maxBytes: 20000,
@@ -54,8 +54,15 @@ export function capBody(value: unknown): unknown {
 }
 
 export function redactUrl(url: string): string {
-  return url.replace(
-    /([?&](?:token|access_token|key|api_key|otp|password)=)[^&]*/gi,
-    `$1${encodeURIComponent(MASK)}`
-  );
+  return url.replace(/([?&])([^=&#]+)=([^&#]*)/g, (part, separator, key) => {
+    let decodedKey = key;
+    try {
+      decodedKey = decodeURIComponent(key.replace(/\+/g, ' '));
+    } catch {
+      // Use the original key if it contains invalid percent encoding.
+    }
+    return decodedKey.toLowerCase() === 'key' || redaction.keys.test(decodedKey)
+      ? `${separator}${key}=${encodeURIComponent(MASK)}`
+      : part;
+  });
 }

@@ -1,6 +1,5 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import html2canvas from 'html2canvas';
 import {
   Bug,
   Camera,
@@ -44,13 +43,9 @@ function Dialog() {
   const [message, setMessage] = useState('');
   const [detailsOpen, setDetailsOpen] = useState(true);
   const [file, setFile] = useState<File | null>(null);
-  const [applicationScreenshot, setApplicationScreenshot] =
-    useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
-  const [capturing, setCapturing] = useState(false);
-  const [captureError, setCaptureError] = useState<string | null>(null);
   const frame = useRef<HTMLElement | null>(null);
   const setFrame = (el: HTMLElement | null) => {
     frame.current = el;
@@ -113,98 +108,11 @@ function Dialog() {
     setFile(problem ? null : f);
   };
 
-  const captureApplication = async (): Promise<File | null> => {
-    setCapturing(true);
-    setCaptureError(null);
-    try {
-      const canvas = await html2canvas(document.body, {
-        scale: window.devicePixelRatio,
-        logging: false,
-        useCORS: true,
-        allowTaint: false,
-      });
-
-      const blob = await new Promise<Blob | null>((resolve) =>
-        canvas.toBlob(resolve, 'image/png')
-      );
-
-      if (!blob || blob.size > cfg.maxScreenshotBytes) {
-        return null;
-      }
-
-      // if (!blob) throw new Error('Could not render the page.');
-      // if (blob.size > cfg.maxScreenshotBytes) {
-      //   throw new Error(
-      //     `Screenshot must be ${Math.round(cfg.maxScreenshotBytes / 1048576)}MB or smaller.`
-      //   );
-      // }
-
-      const screenshot = new File([blob], 'application-screenshot.png', {
-        type: 'image/png',
-      });
-      setApplicationScreenshot(screenshot);
-      return screenshot;
-    } catch (err) {
-      setCaptureError(
-        err instanceof Error ? err.message : 'Page capture failed.'
-      );
-      return null;
-    } finally {
-      setCapturing(false);
-    }
-  };
-
-  // const captureApplication = async (): Promise<File | null> => {
-  //   setCapturing(true);
-  //   setCaptureError(null);
-  //   let stream: MediaStream | null = null;
-  //   try {
-  //     stream = await navigator.mediaDevices.getDisplayMedia({
-  //       video: { displaySurface: 'browser' },
-  //       audio: false,
-  //     });
-  //     const video = document.createElement('video');
-  //     video.srcObject = stream;
-  //     await video.play();
-  //     const canvas = document.createElement('canvas');
-  //     canvas.width = video.videoWidth;
-  //     canvas.height = video.videoHeight;
-  //     canvas.getContext('2d')?.drawImage(video, 0, 0);
-  //     const blob = await new Promise<Blob | null>((resolve) =>
-  //       canvas.toBlob(resolve, 'image/png')
-  //     );
-  //     if (!blob) throw new Error('Could not capture the selected screen.');
-  //     if (blob.size > cfg.maxScreenshotBytes)
-  //       throw new Error(
-  //         `Screen capture must be ${Math.round(cfg.maxScreenshotBytes / 1048576)}MB or smaller.`
-  //       );
-  //     const screenshot = new File([blob], 'application-screenshot.png', {
-  //       type: 'image/png',
-  //     });
-  //     setApplicationScreenshot(screenshot);
-  //     return screenshot;
-  //   } catch (err) {
-  //     setCaptureError(
-  //       err instanceof Error
-  //         ? err.message
-  //         : 'Screen capture was cancelled or unavailable.'
-  //     );
-  //     return null;
-  //   } finally {
-  //     stream?.getTracks().forEach((track) => track.stop());
-  //     setCapturing(false);
-  //   }
-  // };
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const screen = applicationScreenshot ?? (await captureApplication());
-    void bugReport.submit({
-      message,
-      screenshot: file,
-      applicationScreenshot: screen,
-    });
+    void bugReport.submit({ message, screenshot: file });
   };
-  const canSubmit = message.trim().length > 0 && !submitting && !capturing;
+  const canSubmit = message.trim().length > 0 && !submitting;
 
   return createPortal(
     <div
@@ -319,18 +227,7 @@ function Dialog() {
                     </>
                   ) : null}
                 </p>
-                {/* {context.error && <p>Error: {context.error}</p>}
-                {(context.userName || context.userEmail) && (
-                  <p>User: {[context.userName, context.userEmail].filter(Boolean).join(' · ')}</p>
-                )}
-                {context.apiExchange && (
-                  <pre className="br-debug">{JSON.stringify(context.apiExchange, null, 2)}</pre>
-                )} */}
-                {Boolean(context.exception) && (
-                  <pre className="br-debug">
-                    {JSON.stringify(context.exception, null, 2)}
-                  </pre>
-                )}
+                {context.error && <p>Error: {context.error}</p>}
               </div>
             </div>
           )}
@@ -389,30 +286,6 @@ function Dialog() {
                 PNG, JPG (Max {Math.round(cfg.maxScreenshotBytes / 1048576)}MB)
               </small>
             </button>
-          )}
-          {/* <button
-            type="button"
-            className="br-capture"
-            onClick={() => void captureApplication()}
-            disabled={submitting || capturing}
-          >
-            <Camera aria-hidden="true" />
-            {capturing
-              ? 'Selecting screen…'
-              : applicationScreenshot
-                ? 'Capture screen again'
-                : 'Capture application screen'}
-          </button> */}
-          {/* {applicationScreenshot && (
-            <p className="br-capture-status">
-              Application screenshot ready (
-              {fmtSize(applicationScreenshot.size)}).
-            </p>
-          )} */}
-          {captureError && (
-            <p className="br-err" role="alert">
-              {captureError}
-            </p>
           )}
           {fileError && (
             <p className="br-err" role="alert">

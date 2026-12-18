@@ -3,7 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import LoginPanel from '../components/auth/LoginPanel';
 import InfoPanel from '../components/info/InfoPanel';
 import { useAuth } from '../context/AuthContext';
-import { HOME_PATH } from '../routing/routes';
+import { HOME_PATH } from '../components/layout/Sidebar';
 
 export default function LoginPage() {
   const { status, signIn } = useAuth();

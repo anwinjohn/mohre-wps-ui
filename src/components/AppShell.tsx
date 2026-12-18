@@ -9,7 +9,7 @@ import {
   Menu,
   X,
 } from 'lucide-react';
-import { ROUTES, routeAllows } from '../routing/routes';
+import { ROUTES, routeAllows } from './layout/Sidebar';
 import { useAuth } from '../context/AuthContext';
 
 const GROUP_LABELS = {
@@ -79,6 +79,7 @@ function Sidebar({ open, onClose }: { open: boolean; onClose: () => void }) {
                     <li key={key}>
                       <NavLink
                         to={path}
+                        end
                         onClick={onClose}
                         className={({ isActive }) =>
                           `flex items-center gap-3 rounded-xl px-3 py-2.5 text-[14px] font-medium transition-colors ${

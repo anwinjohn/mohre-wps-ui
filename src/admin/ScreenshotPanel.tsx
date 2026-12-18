@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { Download, ImageOff, Maximize2 } from 'lucide-react';
 import type { ScreenshotAsset } from '../shared/bugReportTypes';
 import { assetBytes, assetSrc, fmtBytes } from '../shared/format';

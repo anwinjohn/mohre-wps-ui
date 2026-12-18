@@ -1,50 +1,54 @@
 import { useSyncExternalStore } from 'react';
-import { createStore } from './createStore';
+import { createStore } from '../services/createStore';
+import type {
+  ApiCall,
+  BugReportSubmission,
+  ClientInfo,
+  ExceptionDetails,
+  RuntimeDiagnostics,
+  ScreenshotAsset,
+} from '../shared/bugReportTypes';
+import { getApiTrace } from '../shared/apiRecorder';
+import { captureApplicationScreenshot } from '../shared/screenshot';
+import {
+  capBody,
+  redact,
+  redactHeaders,
+  redactUrl,
+} from '../shared/redact';
 
 export interface ApiExchange {
   method?: string;
   url?: string;
   request?: unknown;
-  requestHeaders?: Record<string, string>;
   status?: number;
-  response?: unknown;
+  statusText?: string;
+  durationMs?: number;
+  correlationId?: string;
+  requestHeaders?: Record<string, string>;
   responseHeaders?: Record<string, string>;
+  at?: string;
+  source?: string;
+  response?: unknown;
 }
+export type Base64Image = ScreenshotAsset;
 
+/** App-wide context the host app sets (current page, user, organisation) plus per-report extras. */
 export interface BugReportContext {
   page?: string;
   error?: string;
-  tenantId?: string;
-  tenantName?: string;
   userId?: string;
   userName?: string;
   userEmail?: string;
-  apiExchange?: ApiExchange;
-  client?: Record<string, string>;
+  tenantId?: string;
+  tenantName?: string;
+  clientId?: string;
   [key: string]: unknown;
 }
 
-export interface Base64Image {
-  fileName: string;
-  mimeType: string;
-  base64: string;
-}
-
-export interface BugReportPayload {
-  message: string;
-  screenshots: {
-    uploaded?: Base64Image;
-    application?: Base64Image;
-  };
-  context: BugReportContext & {
-    url: string;
-    userAgent: string;
-    submittedAt: string;
-  };
-}
+export type BugReportPayload = BugReportSubmission;
 export interface BugReportResult {
   id: string;
-  [key: string]: unknown;
 }
 export type BugReportTransport = (
   payload: BugReportPayload
@@ -63,79 +67,48 @@ export interface BugReportConfig {
   appName: string;
   maxMessageLength: number;
   maxScreenshotBytes: number;
+  /** How many recent API calls are attached to a report. */
+  apiTraceSize: number;
   transport: BugReportTransport;
-  /** Submit exception reports immediately. Defaults off so a user can review collected data. */
-  autoSubmitOnException: boolean;
   onSubmitted?: (result: BugReportResult) => void;
   onSubmitFailed?: (error: unknown) => void;
 }
 
-const appName = import.meta.env.VITE_APP_NAME;
-/** Convert image bytes to a data URL; `base64` contains the payload after the comma. */
-export async function imageToBase64(file: File): Promise<Base64Image> {
-  const dataUrl = await new Promise<string>((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onerror = () =>
-      reject(reader.error ?? new Error('Image read failed'));
-    reader.onload = () =>
-      typeof reader.result === 'string'
-        ? resolve(reader.result)
-        : reject(new Error('Image could not be encoded'));
-    reader.readAsDataURL(file);
-  });
-  return {
-    fileName: file.name,
-    mimeType: file.type || 'application/octet-stream',
-    base64: dataUrl.slice(dataUrl.indexOf(',') + 1),
-  };
-}
-
-/** Development fallback. Configure an API URL to send real reports. */
+/** Placeholder transport. Replace with httpTransport(...) once the backend exists. */
 export const mockTransport: BugReportTransport = async () => {
   await new Promise((r) => setTimeout(r, 900));
   return { id: `BUG-${Math.floor(1000 + Math.random() * 9000)}` };
 };
 
-/** JSON POST contract: { message, screenshots, context }; response must include `id`. */
+const CLIENT_ID = import.meta.env.VITE_CLIENT_ID;
+
+/** Sends report submissions through the encrypted API client. */
 export const httpTransport =
   (url: string, headers: Record<string, string> = {}): BugReportTransport =>
   async (payload) => {
-    const response = await fetch(url, {
-      method: 'POST',
+    const { apiClient } = await import('./apiClient');
+    const response = await apiClient.post<BugReportResult>(url, payload, {
       credentials: 'include',
+      reportErrors: false,
       headers: {
-        'Content-Type': 'application/json',
         ...(payload.context.tenantId
           ? { 'X-Tenant-Id': payload.context.tenantId }
           : {}),
         ...headers,
       },
-      body: JSON.stringify(payload),
     });
-    const text = await response.text();
-    let data: unknown;
-    try {
-      data = text ? JSON.parse(text) : {};
-    } catch {
-      data = { raw: text };
-    }
-    if (!response.ok) {
+    if (response.status < 200 || response.status >= 300)
       throw Object.assign(
-        new Error(`Bug report API returned ${response.status}`),
-        {
-          status: response.status,
-          response: data,
-        }
+        new Error(response.statusMessage || 'Bug report upload failed'),
+        { status: response.status }
       );
-    }
-    if (
-      !data ||
-      typeof data !== 'object' ||
-      typeof (data as { id?: unknown }).id !== 'string'
-    ) {
-      throw new Error('Bug report API response must include a string `id`');
-    }
-    return data as BugReportResult;
+    const body = response.data as
+      | (BugReportResult & { data?: BugReportResult })
+      | undefined;
+    const result = body?.id ? body : body?.data;
+    if (!result || typeof result.id !== 'string')
+      throw new Error('Bug report API returned no report id');
+    return result;
   };
 
 export function validateScreenshot(
@@ -149,15 +122,20 @@ export function validateScreenshot(
   return null;
 }
 
-const CLOSED: BugReportState = {
-  status: 'closed',
-  context: {},
-  openedAt: 0,
-  error: null,
-  result: null,
-};
+const fileToAsset = (file: File): Promise<ScreenshotAsset> =>
+  new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () =>
+      resolve({
+        fileName: file.name,
+        mimeType: file.type,
+        base64: String(reader.result).split(',')[1] ?? '',
+      });
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(file);
+  });
 
-function clientInfo(): Record<string, string> {
+export function collectClientInfo(): ClientInfo {
   return {
     platform: navigator.platform,
     language: navigator.language,
@@ -168,48 +146,281 @@ function clientInfo(): Record<string, string> {
   };
 }
 
+export function collectRuntimeDiagnostics(): RuntimeDiagnostics {
+  const nav = navigator as Navigator & {
+    connection?: {
+      effectiveType?: string;
+      rtt?: number;
+      downlink?: number;
+      saveData?: boolean;
+    };
+    deviceMemory?: number;
+  };
+  const navigation = performance.getEntriesByType('navigation')[0] as
+    | PerformanceNavigationTiming
+    | undefined;
+  const connection = nav.connection;
+  return {
+    environment: import.meta.env.MODE,
+    secureContext: window.isSecureContext,
+    online: navigator.onLine,
+    cookiesEnabled: navigator.cookieEnabled,
+    visibilityState: document.visibilityState,
+    devicePixelRatio: window.devicePixelRatio || 1,
+    ...(navigator.hardwareConcurrency
+      ? { hardwareConcurrency: navigator.hardwareConcurrency }
+      : {}),
+    ...(nav.deviceMemory ? { deviceMemoryGb: nav.deviceMemory } : {}),
+    ...(connection
+      ? {
+          connection: {
+            ...(connection.effectiveType
+              ? { effectiveType: connection.effectiveType }
+              : {}),
+            ...(connection.rtt !== undefined ? { rttMs: connection.rtt } : {}),
+            ...(connection.downlink !== undefined
+              ? { downlinkMbps: connection.downlink }
+              : {}),
+            ...(connection.saveData !== undefined
+              ? { saveData: connection.saveData }
+              : {}),
+          },
+        }
+      : {}),
+    ...(navigation
+      ? {
+          navigation: {
+            type: navigation.type,
+            redirectCount: navigation.redirectCount,
+            transferSize: navigation.transferSize,
+            domInteractiveMs: Math.round(navigation.domInteractive),
+            domContentLoadedMs: Math.round(navigation.domContentLoadedEventEnd),
+            loadEventMs: Math.round(navigation.loadEventEnd),
+          },
+        }
+      : {}),
+    serviceWorkerControlled: !!navigator.serviceWorker?.controller,
+    indexedDbAvailable: typeof indexedDB !== 'undefined',
+    cryptoSubtleAvailable: !!globalThis.crypto?.subtle,
+  };
+}
+
+function collectAppVersion(): string {
+  const configured = import.meta.env.VITE_APP_VERSION;
+  if (configured) return configured;
+  const moduleUrl = document.querySelector<HTMLScriptElement>(
+    'script[type="module"][src]'
+  )?.src;
+  if (moduleUrl) {
+    try {
+      const version = new URL(moduleUrl, window.location.href).searchParams.get(
+        'v'
+      );
+      if (version) return version;
+    } catch {
+      // Keep reporting useful when the page is hosted under a nonstandard URL.
+    }
+  }
+  return 'unknown';
+}
+
+function getExceptionDetails(error: unknown): ExceptionDetails {
+  if (error instanceof Error) {
+    const detail = error as Error & {
+      status?: unknown;
+      code?: unknown;
+      cause?: unknown;
+    };
+    const cause = detail.cause;
+    return {
+      name: error.name,
+      ...(error.stack ? { stack: redactUrl(error.stack).slice(0, 6000) } : {}),
+      ...(typeof detail.status === 'number' ? { status: detail.status } : {}),
+      ...(typeof detail.code === 'string' ? { code: detail.code } : {}),
+      ...(cause instanceof Error
+        ? {
+            cause: {
+              name: cause.name,
+              message: redactUrl(cause.message).slice(0, 1000),
+            },
+          }
+        : typeof cause === 'string'
+          ? { cause: { message: redactUrl(cause).slice(0, 1000) } }
+          : {}),
+    };
+  }
+  return { name: typeof error };
+}
+
+function exceptionMessage(error: unknown): string {
+  const text =
+    error instanceof Error ? `${error.name}: ${error.message}` : String(error);
+  return redactUrl(text).slice(0, 2000);
+}
+
+function createReportId(): string {
+  try {
+    return crypto.randomUUID();
+  } catch {
+    return `report-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+  }
+}
+
+function failedApiTrace(exchange?: ApiExchange): ApiCall[] {
+  if (!exchange || (!exchange.method && !exchange.url && exchange.status === undefined))
+    return [];
+  const status = exchange.status ?? 0;
+  return [
+    {
+      id: createReportId(),
+      at: exchange.at ?? new Date().toISOString(),
+      durationMs: exchange.durationMs ?? 0,
+      failed: true,
+      ...(exchange.correlationId
+        ? { correlationId: exchange.correlationId }
+        : {}),
+      request: {
+        method: exchange.method ?? 'UNKNOWN',
+        url: redactUrl(exchange.url ?? ''),
+        ...(exchange.requestHeaders
+          ? { headers: redactHeaders(exchange.requestHeaders) }
+          : {}),
+        ...(exchange.request !== undefined
+          ? { body: capBody(redact(exchange.request)) }
+          : {}),
+      },
+      response: {
+        status,
+        ...(exchange.statusText ? { statusText: exchange.statusText } : {}),
+        ...(exchange.responseHeaders
+          ? { headers: redactHeaders(exchange.responseHeaders) }
+          : {}),
+        ...(exchange.response !== undefined
+          ? { body: capBody(redact(exchange.response)) }
+          : {}),
+      },
+    },
+  ];
+}
+
+const CLOSED: BugReportState = {
+  status: 'closed',
+  context: {},
+  openedAt: 0,
+  error: null,
+  result: null,
+};
+
 export function createBugReportService(initial: Partial<BugReportConfig> = {}) {
   const config: BugReportConfig = {
-    appName: appName,
+    appName: 'WPS Connect',
     maxMessageLength: 500,
     maxScreenshotBytes: 5 * 1024 * 1024,
-    autoSubmitOnException: false,
+    apiTraceSize: 5,
     transport: mockTransport,
     ...initial,
   };
   const store = createStore<BugReportState>(CLOSED);
   let baseContext: BugReportContext = {};
+  let pendingShot: Promise<ScreenshotAsset | null> = Promise.resolve(null);
+  const reportedExceptionObjects = new WeakSet<object>();
 
   return {
+    /** Set app-wide context (page, user, organisation). Merged into every report. */
     setContext(patch: BugReportContext) {
       baseContext = { ...baseContext, ...patch };
     },
     clearContext(...keys: string[]) {
       baseContext = Object.fromEntries(
-        Object.entries(baseContext).filter(([key]) => !keys.includes(key))
+        Object.entries(baseContext).filter(([k]) => !keys.includes(k))
       );
     },
+
+    /** Callable from anywhere. Starts the page screenshot capture before the dialog appears. */
     open(context: BugReportContext = {}) {
       if (store.get().status !== 'closed') return;
+      pendingShot = captureApplicationScreenshot();
       store.set({
         ...CLOSED,
         status: 'editing',
         openedAt: Date.now(),
-        context: {
-          page: window.location.pathname,
-          client: clientInfo(),
-          ...baseContext,
-          ...context,
-        },
+        context: { page: window.location.pathname, ...baseContext, ...context },
       });
     },
     close() {
       if (store.get().status !== 'submitting') store.set(CLOSED);
     },
+
+    captureException(error: unknown, exchange?: ApiExchange) {
+      const message = exceptionMessage(error);
+      const exchangeText = exchange
+        ? `\nAPI exchange: ${JSON.stringify(redact(exchange)).slice(0, 4000)}`
+        : '';
+      this.open({
+        error: `${message}${exchangeText}`.slice(0, 5000),
+        exception: {
+          ...getExceptionDetails(error),
+          ...(exchange?.source ? { source: exchange.source } : {}),
+        },
+      });
+    },
+
+    /** Submit a technical failure in the background, including a best-effort screenshot. */
+    async submitException(
+      error: unknown,
+      exchange?: ApiExchange
+    ): Promise<void> {
+      if (error && typeof error === 'object') {
+        if (reportedExceptionObjects.has(error)) return;
+        reportedExceptionObjects.add(error);
+      }
+      const message = exceptionMessage(error);
+      const summary = exchange?.source
+        ? `${exchange.source}: ${message}`
+        : message;
+      try {
+        const application = await captureApplicationScreenshot();
+        const context = { ...baseContext, page: window.location.pathname };
+        const submittedAt = new Date().toISOString();
+        await config.transport({
+          message: `Automatic report: ${summary}`.slice(
+            0,
+            config.maxMessageLength
+          ),
+          screenshots: { uploaded: null, application },
+          context: {
+            reportId: createReportId(),
+            reportType: 'automatic',
+            appVersion: collectAppVersion(),
+            environment: import.meta.env.MODE,
+            diagnostics: collectRuntimeDiagnostics(),
+            page: context.page ?? window.location.pathname,
+            client: collectClientInfo(),
+            userId: context.userId ?? '',
+            userName: context.userName ?? '',
+            userEmail: context.userEmail ?? '',
+            tenantId: context.tenantId ?? '',
+            tenantName: context.tenantName ?? '',
+            clientId: CLIENT_ID ?? '',
+            url: redactUrl(window.location.href),
+            userAgent: navigator.userAgent,
+            submittedAt,
+            error: summary,
+            exception: {
+              ...getExceptionDetails(error),
+              ...(exchange?.source ? { source: exchange.source } : {}),
+            },
+          },
+          apiTrace: failedApiTrace(exchange),
+        });
+      } catch {
+        // Background reporting must never replace the original API exception.
+      }
+    },
+
     async submit(input: {
       message: string;
       screenshot: File | null;
-      applicationScreenshot?: File | null;
     }): Promise<boolean> {
       const state = store.get();
       const message = input.message.trim();
@@ -224,20 +435,34 @@ export function createBugReportService(initial: Partial<BugReportConfig> = {}) {
       store.set({ ...state, status: 'submitting', error: null });
       try {
         const [uploaded, application] = await Promise.all([
-          input.screenshot ? imageToBase64(input.screenshot) : undefined,
-          input.applicationScreenshot
-            ? imageToBase64(input.applicationScreenshot)
-            : undefined,
+          input.screenshot ? fileToAsset(input.screenshot) : null,
+          pendingShot,
         ]);
+        const c = state.context;
         const result = await config.transport({
           message,
           screenshots: { uploaded, application },
           context: {
-            ...state.context,
-            url: window.location.href,
+            reportId: createReportId(),
+            reportType: 'manual',
+            appVersion: collectAppVersion(),
+            environment: import.meta.env.MODE,
+            diagnostics: collectRuntimeDiagnostics(),
+            page: c.page ?? window.location.pathname,
+            client: collectClientInfo(),
+            userId: c.userId ?? '',
+            userName: c.userName ?? '',
+            userEmail: c.userEmail ?? '',
+            tenantId: c.tenantId ?? '',
+            tenantName: c.tenantName ?? '',
+            clientId: CLIENT_ID ?? '',
+            url: redactUrl(window.location.href),
             userAgent: navigator.userAgent,
             submittedAt: new Date().toISOString(),
+            ...(c.error ? { error: redactUrl(c.error) } : {}),
+            ...(c.exception ? { exception: c.exception } : {}),
           },
+          apiTrace: getApiTrace(config.apiTraceSize),
         });
         store.set({ ...store.get(), status: 'submitted', result });
         config.onSubmitted?.(result);
@@ -252,38 +477,7 @@ export function createBugReportService(initial: Partial<BugReportConfig> = {}) {
         return false;
       }
     },
-    /** Capture an API failure and open a prefilled report. User confirms submission in the dialog. */
-    captureException(error: unknown, exchange?: ApiExchange) {
-      const message = error instanceof Error ? error.message : String(error);
-      const apiDetails = exchange ?? inferExchange(error);
-      const errorDetails =
-        error && typeof error === 'object'
-          ? Object.fromEntries(
-              ['name', 'message', 'status', 'stack'].flatMap((key) => {
-                const value = (error as Record<string, unknown>)[key];
-                return value === undefined
-                  ? []
-                  : [[key, String(value).slice(0, 8000)]];
-              })
-            )
-          : { message };
-      this.open({
-        error: message.slice(0, 1000),
-        apiExchange: apiDetails
-          ? (trimPayload(apiDetails) as ApiExchange)
-          : undefined,
-        exception: trimPayload(errorDetails),
-      });
-      if (config.autoSubmitOnException) {
-        void this.submit({
-          message: `Automatically captured API exception: ${message}`.slice(
-            0,
-            config.maxMessageLength
-          ),
-          screenshot: null,
-        });
-      }
-    },
+
     configure: (patch: Partial<BugReportConfig>) =>
       Object.assign(config, patch),
     getConfig: () => config,
@@ -292,59 +486,10 @@ export function createBugReportService(initial: Partial<BugReportConfig> = {}) {
   };
 }
 
-function trimPayload(value: unknown): unknown {
-  if (value === null || value === undefined) return value;
-  let normalized: unknown = value;
-  if (typeof value === 'string') {
-    try {
-      normalized = JSON.parse(value) as unknown;
-    } catch {
-      return value.slice(0, 20000);
-    }
-  }
-  const serialized = JSON.stringify(normalized, (key, item: unknown) =>
-    /password|token|authorization|cookie|secret/i.test(key)
-      ? '[REDACTED]'
-      : item
-  );
-  if (!serialized) return String(value);
-  if (serialized.length <= 20000) return JSON.parse(serialized) as unknown;
-  return `${serialized.slice(0, 20000)}… [truncated]`;
-}
-
-function inferExchange(error: unknown): ApiExchange | undefined {
-  if (!error || typeof error !== 'object') return undefined;
-  const value = error as Record<string, unknown>;
-  const config =
-    value.config && typeof value.config === 'object'
-      ? (value.config as Record<string, unknown>)
-      : {};
-  const response =
-    value.response && typeof value.response === 'object'
-      ? (value.response as Record<string, unknown>)
-      : undefined;
-  const request = value.request ?? config.data;
-  const responseBody = response?.data ?? value.responseBody;
-  const exchange: ApiExchange = {
-    method: String(value.method ?? config.method ?? '') || undefined,
-    url: String(value.url ?? config.url ?? '') || undefined,
-    request,
-    status: Number(value.status ?? response?.status) || undefined,
-    response: responseBody ?? value.response,
-    requestHeaders: (value.requestHeaders ?? config.headers) as
-      | Record<string, string>
-      | undefined,
-    responseHeaders: response?.headers as Record<string, string> | undefined,
-  };
-  return Object.values(exchange).some((part) => part !== undefined)
-    ? exchange
-    : undefined;
-}
-
 export type BugReportService = ReturnType<typeof createBugReportService>;
 export const bugReport: BugReportService = createBugReportService();
 
-/** Wrap an API operation to open a prefilled report when it throws; the user submits it. */
+/** Silently submit a technical report whenever the wrapped operation rejects. */
 export async function withBugReportOnException<T>(
   operation: () => Promise<T>,
   exchange?: ApiExchange,
@@ -353,7 +498,7 @@ export async function withBugReportOnException<T>(
   try {
     return await operation();
   } catch (error) {
-    service.captureException(error, exchange);
+    void service.submitException(error, exchange);
     throw error;
   }
 }

@@ -2,6 +2,7 @@ import type {
   ApiCall,
   ClientInfo,
   ReportContext,
+  RuntimeDiagnostics,
   ScreenshotAsset,
 } from './bugReportTypes';
 import type { BugReportRecord } from '../types/bugtypes';
@@ -25,6 +26,33 @@ const CLIENT = (
   screen,
   browser,
 });
+const MOCK_DIAGNOSTICS: RuntimeDiagnostics = {
+  environment: 'mock',
+  secureContext: true,
+  online: true,
+  cookiesEnabled: true,
+  visibilityState: 'visible',
+  devicePixelRatio: 2,
+  hardwareConcurrency: 8,
+  deviceMemoryGb: 8,
+  connection: {
+    effectiveType: '4g',
+    rttMs: 50,
+    downlinkMbps: 10,
+    saveData: false,
+  },
+  navigation: {
+    type: 'navigate',
+    redirectCount: 0,
+    transferSize: 35000,
+    domInteractiveMs: 620,
+    domContentLoadedMs: 710,
+    loadEventMs: 920,
+  },
+  serviceWorkerControlled: false,
+  indexedDbAvailable: true,
+  cryptoSubtleAvailable: true,
+};
 
 const svg = (title: string, line: string, hue: number) =>
   btoa(
@@ -36,7 +64,7 @@ const svg = (title: string, line: string, hue: number) =>
   );
 const shot = (
   fileName: string,
-  mimeType: string,
+  _mimeType: string,
   title: string,
   line: string,
   hue: number
@@ -67,6 +95,11 @@ function ctx(
   client: ClientInfo
 ): ReportContext {
   return {
+    reportId: `mock-${Date.parse(over.submittedAt).toString(36)}`,
+    reportType: 'manual',
+    appVersion: 'mock-build-2026.12.17',
+    environment: 'mock',
+    diagnostics: MOCK_DIAGNOSTICS,
     client,
     url: `https://portal.example.ae${over.page}`,
     userAgent: UA[ua],

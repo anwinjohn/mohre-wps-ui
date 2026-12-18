@@ -1,6 +1,7 @@
-import backgroundImage from '../../assets/hero_bc.webp';
+import backgroundImage from '../../assets/hero_db_bc.png';
 import { services, trust } from '../../content/landing';
-// import MinistryLockup from './MinistryLockup';
+import MinistryLockup from './MinistryLockup';
+import { ChromaticTextReveal } from './ChromaticTextReveal';
 
 export default function InfoPanel() {
   return (
@@ -8,15 +9,20 @@ export default function InfoPanel() {
       className="info-side"
       style={{ backgroundImage: `url(${backgroundImage})` }}
     >
+      {/* <MinistryLockup /> */}
       <div className="info-shade" />
       <div className="info-content">
         <div className="hero-copy">
           <p>Powered by Al Rostamani International Exchange LLC</p>
           <br></br>
           <h2>
-            Your Gateway to
+            <ChromaticTextReveal
+              prefix="Your Gateway to"
+              words={['Payroll', 'MoHRE', 'WPS']}
+              startOnView={false}
+            />
             <br />
-            <span>WPS &amp; MoHRE</span> Services
+            Services
           </h2>
           <p className="hero-subtitle">
             A secure and integrated portal to manage your workforce, and access

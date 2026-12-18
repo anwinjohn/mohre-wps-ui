@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Braces,
   Bug,
@@ -16,7 +16,7 @@ import type {
 import { adminApi } from '../hooks/useAdminApi';
 import { ReportDetail, STATUS_LABEL } from './ReportDetail';
 import { timeAgo } from '../shared/format';
-import './admin.css';
+import '../styles/admin.css';
 
 const PAGE_SIZE = 10;
 const STATUS_TABS: (ReportStatus | 'all')[] = [

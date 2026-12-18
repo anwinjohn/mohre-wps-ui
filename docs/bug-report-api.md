@@ -1,21 +1,25 @@
 # Bug report API contract
 
-Set `VITE_BUG_REPORT_API_URL` to the endpoint that accepts bug reports. If it is
-unset, reports use the in-memory mock transport and are not sent to a server.
-The HTTP transport sends JSON with credentials included and adds `X-Tenant-Id`
-when a tenant is selected.
+Set `VITE_BUG_REPORT_URL` to the endpoint that accepts bug reports. When it is
+set, manual and automatic reports are sent through `apiClient`, including its
+TLS checks and ECDH/AES response and request encryption. If it is unset, the
+client uses the in-memory mock transport and does not send reports to a server.
 
-## Request
+The examples below show the **decrypted application payload**. On the wire, the
+API client sends the JSON payload encrypted inside its `{ "data": "..." }`
+envelope and decrypts the server response before returning it to the reporting
+service. Include credentials and tenant authorization as required by the API;
+the client adds `X-Tenant-Id` when one is available.
+
+## Request payload
+
+Manual and automatic reports use the same `BugReportSubmission` schema:
 
 ```json
 {
-  "message": "The payroll summary is blank after choosing March.",
+  "message": "Automatic report: TypeError: Cannot read properties of undefined",
   "screenshots": {
-    "uploaded": {
-      "fileName": "payroll.png",
-      "mimeType": "image/png",
-      "base64": "iVBORw0KGgo..."
-    },
+    "uploaded": null,
     "application": {
       "fileName": "application-screenshot.png",
       "mimeType": "image/png",
@@ -23,18 +27,25 @@ when a tenant is selected.
     }
   },
   "context": {
-    "page": "/dashboard",
-    "tenantId": "tenant-123",
-    "tenantName": "Example LLC",
+    "reportId": "report-a71d1b8e-32d5-49e9-8b0b-74755aad5f8f",
+    "reportType": "automatic",
+    "appVersion": "m8r3x2kq",
+    "environment": "production",
+    "page": "/payroll/runs",
     "userId": "user-123",
     "userName": "Example User",
     "userEmail": "user@example.com",
-    "apiExchange": {
-      "method": "GET",
-      "url": "/api/payroll?month=2026-03",
-      "request": { "month": "2026-03" },
-      "status": 500,
-      "response": { "code": "PAYROLL_READ_FAILED", "message": "..." }
+    "tenantId": "tenant-123",
+    "tenantName": "Example LLC",
+    "clientId": "client-123",
+    "url": "https://app.example.com/payroll/runs",
+    "userAgent": "Mozilla/5.0 ...",
+    "submittedAt": "2026-12-17T08:00:00.000Z",
+    "error": "window.error: TypeError: Cannot read properties of undefined",
+    "exception": {
+      "name": "TypeError",
+      "stack": "TypeError: Cannot read properties of undefined\\n    at ...",
+      "source": "window.error"
     },
     "client": {
       "platform": "MacIntel",
@@ -44,39 +55,129 @@ when a tenant is selected.
       "screen": "1728x1117",
       "browser": "Mozilla/5.0 ..."
     },
-    "url": "https://app.example.com/dashboard",
-    "userAgent": "Mozilla/5.0 ...",
-    "submittedAt": "2026-12-14T08:00:00.000Z"
-  }
+    "diagnostics": {
+      "environment": "production",
+      "secureContext": true,
+      "online": true,
+      "cookiesEnabled": true,
+      "visibilityState": "visible",
+      "devicePixelRatio": 2,
+      "hardwareConcurrency": 8,
+      "deviceMemoryGb": 8,
+      "connection": {
+        "effectiveType": "4g",
+        "rttMs": 50,
+        "downlinkMbps": 10,
+        "saveData": false
+      },
+      "navigation": {
+        "type": "navigate",
+        "redirectCount": 0,
+        "transferSize": 35000,
+        "domInteractiveMs": 620,
+        "domContentLoadedMs": 710,
+        "loadEventMs": 920
+      },
+      "serviceWorkerControlled": false,
+      "indexedDbAvailable": true,
+      "cryptoSubtleAvailable": true
+    }
+  },
+  "apiTrace": [
+    {
+      "id": "auto-55cb092a-77e9-4c72-b721-bd08b80a52f9",
+      "at": "2026-12-17T08:00:00.012Z",
+      "durationMs": 384,
+      "failed": true,
+      "correlationId": "server-request-76ac",
+      "request": {
+        "method": "POST",
+        "url": "/v1/payroll/runs",
+        "headers": {
+          "Content-Type": "application/json",
+          "Authorization": "***REDACTED***"
+        },
+        "body": {
+          "month": "2026-12",
+          "companyId": "company-123"
+        }
+      },
+      "response": {
+        "status": 409,
+        "statusText": "Conflict",
+        "headers": {
+          "content-type": "application/json",
+          "x-request-id": "server-request-76ac"
+        },
+        "body": {
+          "code": "PAYROLL_RUN_CONFLICT",
+          "message": "A run for this period is already being processed."
+        }
+      }
+    }
+  ]
 }
 ```
 
-`uploaded` and `application` are optional and omitted from JSON when absent.
-Base64 is the raw encoded image bytes without a `data:image/...;base64,`
-prefix. The application capture uses the browser's screen sharing chooser, so
-the user chooses what to share. Images are limited by
-`maxScreenshotBytes` (5 MB by default).
+The exact schema is shared between report types. The fields that differ are:
+
+- **Automatic report:** `message` and `context.error` contain the exception
+  summary; `context.exception` may contain its name, stack, and source. The
+  screenshot is captured best-effort. `apiTrace` contains only the failed API
+  exchange that triggered the report, or an empty array for a non-API exception.
+- **Manual report:** `message` is the user's description. `screenshots.uploaded`
+  contains an optional user-selected image and `screenshots.application` is the
+  best-effort page capture. `apiTrace` contains the newest five recorded API
+  calls by default.
+
+Both types include the same app, user, tenant, client, runtime diagnostics, and
+report correlation fields. `reportId` is generated by the client and is useful
+for matching client logs with the received report. `appVersion` uses
+`VITE_APP_VERSION` when configured, otherwise the build's asset version when
+available.
+
+For HTTP exceptions, `context.exception` may also include the HTTP `status`, an
+application `code`, and a short `cause` summary. The stack is truncated to keep
+the report compact.
+
+Screenshots are raw base64 image bytes without a `data:image/...;base64,`
+prefix. Application captures hide elements marked `data-private` and password
+controls. Capture failure does not block a report.
+
+### Data handling
+
+Before storage or transmission, request and response trace fields are redacted
+and size-limited. Passwords, tokens, authorization headers, cookies, OTPs,
+CAPTCHA values, session credentials, payment values, and government identifiers
+are masked. URLs have sensitive query parameter values masked. Screenshots can
+still contain visible personal information; mark sensitive UI regions with
+`data-private` so they are hidden in the captured image. The backend should
+redact again and enforce size limits.
+
+Automatic reports are submitted silently for uncaught browser exceptions,
+unhandled promise rejections, raw fetch failures, and non-2xx API responses.
+Failure of the report endpoint is deliberately excluded from automatic
+reporting to prevent a loop. The original API error is never replaced by a
+reporting failure.
 
 ## Response
 
-Return JSON with a string `id`. Extra fields are preserved and available in the
-submitted result.
+Return a successful HTTP status (normally `201 Created`) with a report ID. The
+client accepts `id` at the top level or under `data`.
 
 ```json
 {
   "id": "BUG-2026-00142",
   "status": "received",
-  "createdAt": "2026-12-14T08:00:01.000Z"
+  "createdAt": "2026-12-17T08:00:01.000Z"
 }
 ```
 
-## Capturing API failures
+## Mock/manual payload
 
-Wrap a request with `withBugReportOnException` or call
-`reportApiException(error, exchange)` in its catch block. The report dialog is
-prefilled and includes sanitized request/response context; by default the user
-reviews and submits it. Set `bugReport.configure({ autoSubmitOnException: true
-})` to enable immediate exception submission without screenshots. Avoid putting
-credentials, payment data, or other secrets in exception context. Common
-secret-like keys such as `password`, `token`, `authorization`, `cookie`, and
-`secret` are redacted from request/response payloads.
+A manual report uses the same keys and nested shapes as the automatic example.
+For example, its top-level fields remain `message`, `screenshots`, `context`,
+and `apiTrace`; set `context.reportType` to `manual`, put the user's text in
+`message`, and include the latest recorded calls in `apiTrace`. Do not wrap an
+`apiExchange` inside `context`; API exchanges belong in `apiTrace` for both
+manual and automatic submissions.

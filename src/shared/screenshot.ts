@@ -11,36 +11,67 @@ export function preloadScreenshotLib(): void {
 }
 
 /**
- * Captures the visible viewport as PNG. Excludes the bug-report UI and toasts.
+ * Captures the full page as PNG. Excludes the bug-report UI and toasts.
  * Mark sensitive elements with `data-private` to hide them from the capture.
+ * Password controls are always hidden, even when a component forgot the marker.
  */
+
 export async function captureApplicationScreenshot(
-  maxWidth = 1280
+  maxWidth = 1280,
+  maxBytes = 5 * 1024 * 1024
 ): Promise<ScreenshotAsset | null> {
   try {
     const { default: html2canvas } = await import('html2canvas');
-    const canvas = await html2canvas(document.body, {
-      scale: Math.min(1, maxWidth / window.innerWidth),
-      useCORS: true,
-      logging: false,
-      width: window.innerWidth,
-      height: window.innerHeight,
-      x: window.scrollX,
-      y: window.scrollY,
-      ignoreElements: (el) =>
-        el.classList.contains('br-root') ||
-        el.classList.contains('ns-viewport'),
-      onclone: (doc) =>
-        doc.querySelectorAll<HTMLElement>('[data-private]').forEach((el) => {
-          el.style.visibility = 'hidden';
-        }),
-    });
-    return {
-      fileName: 'application-screenshot.png',
-      mimeType: 'image/png',
-      base64: canvas.toDataURL('image/png').split(',')[1],
-    };
+
+    const fullWidth = Math.max(
+      document.documentElement.scrollWidth,
+      window.innerWidth
+    );
+    const fullHeight = Math.max(
+      document.documentElement.scrollHeight,
+      window.innerHeight
+    );
+
+    let scale = Math.min(1, maxWidth / fullWidth);
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const canvas = await html2canvas(document.documentElement, {
+        scale,
+        useCORS: true,
+        logging: false,
+        windowWidth: fullWidth,
+        windowHeight: fullHeight,
+        scrollX: 0,
+        scrollY: 0,
+        ignoreElements: (el) =>
+          el.classList.contains('br-root') ||
+          el.classList.contains('ns-viewport'),
+        onclone: (doc) => {
+          doc.querySelectorAll<HTMLElement>('[data-private]').forEach((el) => {
+            el.style.visibility = 'hidden';
+          });
+          doc
+            .querySelectorAll<HTMLInputElement>(
+              'input[type="password"], input[autocomplete*="password" i]'
+            )
+            .forEach((input) => {
+              input.value = '';
+              input.setAttribute('value', '');
+              input.style.visibility = 'hidden';
+            });
+        },
+      });
+      const base64 = canvas.toDataURL('image/png').split(',')[1] ?? '';
+      if (base64.length * 0.75 <= maxBytes)
+        return {
+          fileName: 'application-screenshot.png',
+          mimeType: 'image/png',
+          base64,
+        };
+      if (attempt === 4) return null;
+      scale *= 0.75;
+    }
+    return null;
   } catch {
-    return null; // never block a bug report because the capture failed
+    return null;
   }
 }
