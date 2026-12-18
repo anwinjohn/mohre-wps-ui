@@ -3,7 +3,6 @@ import {
   Braces,
   Bug,
   Image as ImageIcon,
-  RefreshCw,
   Search,
   Ticket,
 } from 'lucide-react';
@@ -118,7 +117,6 @@ export default function AdminApp() {
   const [data, setData] = useState<ReportPage | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [updated, setUpdated] = useState<Date | null>(null);
   const [tick, setTick] = useState(0);
   const [selected, setSelected] = useState<string | null>(() =>
     new URLSearchParams(window.location.search).get('report')
@@ -157,7 +155,6 @@ export default function AdminApp() {
       .then((p) => {
         if (live) {
           setData(p);
-          setUpdated(new Date());
         }
       })
       .catch(() => live && setError("Couldn't load reports."))
@@ -189,25 +186,6 @@ export default function AdminApp() {
 
   return (
     <div className="a-page">
-      <div className="a-page-head">
-        <div>
-          <h1 className="a-title">Bug Report Monitoring</h1>
-          <p className="a-sub">
-            {updated
-              ? `Updated ${updated.toLocaleTimeString('en-GB')}`
-              : 'Live feed of reported issues.'}
-          </p>
-        </div>
-        <button
-          type="button"
-          className="a-btn a-btn--ghost"
-          onClick={() => setTick((n) => n + 1)}
-          disabled={loading}
-        >
-          <RefreshCw aria-hidden="true" className={loading ? 'spin' : ''} />{' '}
-          Refresh
-        </button>
-      </div>
 
       <main className={`ad-main${selected ? ' has-sel' : ''}`}>
         <section className="ad-list-pane" aria-label="Reported issues">

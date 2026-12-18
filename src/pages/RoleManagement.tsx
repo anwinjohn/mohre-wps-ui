@@ -507,21 +507,6 @@ function RoleManagementContent() {
 
   return (
     <div className="a-page">
-      <div className="a-page-head">
-        <div>
-          <h1 className="a-title">Roles &amp; Permissions</h1>
-          <p className="a-sub">
-            Create roles and decide which menus and actions each one can use.
-          </p>
-        </div>
-        <button
-          type="button"
-          className="a-btn a-btn--primary"
-          onClick={() => setFormOpen('create')}
-        >
-          <Plus aria-hidden="true" /> New role
-        </button>
-      </div>
 
       <div className="a-split">
         {/* ---------- role list ---------- */}

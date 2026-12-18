@@ -21,14 +21,6 @@ const CHANNELS = [
 export default function Help() {
   return (
     <div className="a-page">
-      <div className="a-page-head">
-        <div>
-          <h1 className="a-title">Help &amp; Support</h1>
-          <p className="a-sub">
-            Guides and contact channels for the Payroll Connect portal.
-          </p>
-        </div>
-      </div>
       <div className="a-help-grid">
         {CHANNELS.map(({ icon: Icon, title, body }) => (
           <article key={title} className="d-card a-help-card">

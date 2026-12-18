@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Menu } from 'lucide-react';
 import type { Session, Tenant } from '../../types/session';
+import { ROUTES } from '../../routing/routes';
 import { MOCK_NOTIFICATIONS } from '../../data/notifications';
 import { useNotifications } from '../../hooks/useNotifications';
 import { Sidebar } from './Sidebar';
@@ -53,6 +54,9 @@ export function AppLayout({
   }, []);
 
   const hasHero = Boolean(heroImage);
+  const route = ROUTES.find((r) => r.key === activeNav);
+  const pageTitle = route?.title;
+  const pageSubtitle = route?.subtitle;
 
   return (
     <div className="dash">
@@ -79,6 +83,12 @@ export function AppLayout({
             >
               <Menu />
             </button>
+            {!hasHero && pageTitle ? (
+              <div className="d-page-title">
+                <h1 className="a-title">{pageTitle}</h1>
+                {pageSubtitle ? <p className="a-sub">{pageSubtitle}</p> : null}
+              </div>
+            ) : null}
             <HeaderActions
               session={session}
               tenant={tenant}

@@ -38,6 +38,8 @@ export interface AppRoute {
   group: 'services' | 'insights' | 'account';
   badge?: number;
   title: string;
+  /** Shown as the subtitle inside the shell's top bar. */
+  subtitle?: string;
   element: LazyExoticComponent<ComponentType>;
 }
 
@@ -63,6 +65,7 @@ export const ROUTES: AppRoute[] = [
     access: 'all',
     group: 'services',
     title: 'Employees',
+    subtitle: 'Manage your workforce records and wage details.',
     element: ModulePlaceholder,
   },
   {
@@ -73,6 +76,7 @@ export const ROUTES: AppRoute[] = [
     access: 'all',
     group: 'services',
     title: 'WPS Services',
+    subtitle: 'Run employer WPS status checks and salary file validations.',
     element: ModulePlaceholder,
   },
   {
@@ -83,6 +87,7 @@ export const ROUTES: AppRoute[] = [
     access: 'all',
     group: 'services',
     title: 'MOHRE Services',
+    subtitle: 'Access establishment and workforce services from MOHRE.',
     element: ModulePlaceholder,
   },
   {
@@ -93,6 +98,7 @@ export const ROUTES: AppRoute[] = [
     access: 'all',
     group: 'insights',
     title: 'Reports & Analytics',
+    subtitle: 'Insights on payroll runs, compliance and workforce trends.',
     element: ModulePlaceholder,
   },
   {
@@ -104,6 +110,7 @@ export const ROUTES: AppRoute[] = [
     group: 'insights',
     badge: 3,
     title: 'Notifications',
+    subtitle: 'Recent activity across your organisation.',
     element: lazy(() => import('../pages/Notifications')),
   },
   {
@@ -114,6 +121,7 @@ export const ROUTES: AppRoute[] = [
     access: 'all',
     group: 'account',
     title: 'Settings',
+    subtitle: 'Organisation profile, preferences and administration.',
     element: ModulePlaceholder,
   },
   {
@@ -124,6 +132,7 @@ export const ROUTES: AppRoute[] = [
     access: 'all',
     group: 'account',
     title: 'Help & Support',
+    subtitle: 'Guides and contact channels for the Payroll Connect portal.',
     element: lazy(() => import('../pages/Help')),
   },
   {
@@ -134,6 +143,7 @@ export const ROUTES: AppRoute[] = [
     access: ['admin'],
     group: 'account',
     title: 'Bug Report Monitoring',
+    subtitle: 'Live feed of reported issues and API failures.',
     element: lazy(() => import('../admin/AdminApp')),
   },
   {
@@ -144,6 +154,7 @@ export const ROUTES: AppRoute[] = [
     access: ['admin'],
     group: 'account',
     title: 'Roles & Permissions',
+    subtitle: 'Create roles and decide which menus and actions each one can use.',
     element: lazy(() => import('../pages/RoleManagement')),
   },
   {
@@ -154,6 +165,7 @@ export const ROUTES: AppRoute[] = [
     access: ['admin'],
     group: 'account',
     title: 'Menu Management',
+    subtitle: 'Build the navigation tree, set its order and control who can see each menu.',
     element: lazy(() => import('../pages/MenuManagement')),
   },
   {
@@ -164,6 +176,7 @@ export const ROUTES: AppRoute[] = [
     access: ['admin'],
     group: 'account',
     title: 'Notification templates',
+    subtitle: 'Create and manage email and SMS templates for this organisation.',
     element: lazy(() => import('../pages/NotificationBuilder')),
   },
 ];

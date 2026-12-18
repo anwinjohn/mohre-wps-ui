@@ -6,7 +6,6 @@ import {
   EmptyState,
   ErrorBanner,
   Modal,
-  PageHeader,
   Spinner,
 } from '../components/layout/ui';
 import {
@@ -186,7 +185,6 @@ export default function NotificationBuilder() {
   if (!canManage) {
     return (
       <div className="a-page">
-        <PageHeader title="Notification templates" />
         <ErrorBanner message="You do not have permission to manage notification templates." />
       </div>
     );
@@ -194,20 +192,16 @@ export default function NotificationBuilder() {
 
   return (
     <div className="a-page">
-      <PageHeader
-        title="Notification templates"
-        subtitle="Create and manage email and SMS templates for this organisation."
-        actions={
-          <button
-            className={`${BUTTON} a-btn--primary`}
-            onClick={() => setEditing(blankDraft())}
-          >
-            <Plus className="h-4 w-4" aria-hidden="true" /> New template
-          </button>
-        }
-      />
+      <div className="a-toolbar">
+        {loadError && <ErrorBanner message={loadError} onRetry={() => void refresh()} />}
+        <button
+          className={`${BUTTON} a-btn--primary`}
+          onClick={() => setEditing(blankDraft())}
+        >
+          <Plus className="h-4 w-4" aria-hidden="true" /> New template
+        </button>
+      </div>
 
-      {loadError && <ErrorBanner message={loadError} onRetry={() => void refresh()} />}
       {loading ? (
         <Spinner />
       ) : templates.length === 0 ? (

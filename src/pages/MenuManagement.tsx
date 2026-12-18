@@ -574,22 +574,6 @@ function MenuManagementContent() {
 
   return (
     <div className="a-page">
-      <div className="a-page-head">
-        <div>
-          <h1 className="a-title">Menu Management</h1>
-          <p className="a-sub">
-            Build the navigation tree, set its order and control who can see
-            each menu.
-          </p>
-        </div>
-        <button
-          type="button"
-          className="a-btn a-btn--primary"
-          onClick={() => setForm({ presetParentId: null })}
-        >
-          <Plus aria-hidden="true" /> New parent menu
-        </button>
-      </div>
 
       <section className="d-card a-card" aria-label="Filters">
         <div className="a-toolbar">

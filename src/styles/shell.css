@@ -25,13 +25,32 @@
 .d-header--plain {
   background: none;
   min-height: 0;
-  padding-block: 16px;
+  padding-block: 12px;
+}
+.d-page-title {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.d-page-title .a-title {
+  font-size: 1.25rem;
+  margin: 0;
+}
+.d-page-title .a-sub {
+  margin: 0;
+  font-size: 0.8125rem;
 }
 .d-header--plain .d-glass {
   background: #fff;
   color: var(--deep);
   border: 1px solid rgba(18, 63, 97, 0.12);
   box-shadow: 0 1px 2px rgba(18, 63, 97, 0.06);
+}
+
+.d-header--plain + .d-canvas {
+  margin-top: 0;
 }
 
 /* ============ Notification panel ============ */

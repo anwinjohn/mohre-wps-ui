@@ -21,12 +21,6 @@ const ITEMS = [
 export default function Notifications() {
   return (
     <div className="a-page">
-      <div className="a-page-head">
-        <div>
-          <h1 className="a-title">Notifications</h1>
-          <p className="a-sub">Recent activity across your organisation.</p>
-        </div>
-      </div>
       <ul className="a-notif-list">
         {ITEMS.map((n) => (
           <li key={n.title} className="d-card a-notif-item">
