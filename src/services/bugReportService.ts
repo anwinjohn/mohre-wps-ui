@@ -74,7 +74,7 @@ export interface BugReportConfig {
   onSubmitFailed?: (error: unknown) => void;
 }
 
-/** Placeholder transport. Replace with httpTransport(...) once the backend exists. */
+/** Offline/demo transport. Real submissions use httpTransport('/bug-reports'). */
 export const mockTransport: BugReportTransport = async () => {
   await new Promise((r) => setTimeout(r, 900));
   return {
@@ -335,7 +335,9 @@ export function createBugReportService(initial: Partial<BugReportConfig> = {}) {
     maxMessageLength: 500,
     maxScreenshotBytes: 5 * 1024 * 1024,
     apiTraceSize: 5,
-    transport: mockTransport,
+    transport: httpTransport(
+      import.meta.env.VITE_BUG_REPORT_URL || '/bug-reports'
+    ),
     ...initial,
   };
   const store = createStore<BugReportState>(CLOSED);

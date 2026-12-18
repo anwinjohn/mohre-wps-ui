@@ -10,7 +10,6 @@ export {
   bugReport,
   useBugReport,
   httpTransport,
-  mockTransport,
   withBugReportOnException,
 } from './bugReportService';
 export type {
