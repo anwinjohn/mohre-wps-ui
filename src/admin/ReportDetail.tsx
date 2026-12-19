@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
+  ChevronLeft,
+  ChevronRight,
   Download,
   ExternalLink,
   Loader2,
@@ -72,10 +74,17 @@ export function ReportDetail({
   id,
   onChanged,
   onBack,
+  onNavigate,
+  hasPrev,
+  hasNext,
 }: {
   id: string;
   onChanged: () => void;
   onBack: () => void;
+  /** Moves to the previous/next report in the inbox order. */
+  onNavigate?: (dir: -1 | 1) => void;
+  hasPrev?: boolean;
+  hasNext?: boolean;
 }) {
   const [report, setReport] = useState<BugReportRecord | null>(null);
   const [error, setError] = useState('');
@@ -181,9 +190,33 @@ export function ReportDetail({
   return (
     <article className="ad-detail" aria-label={`Report ${report.id}`}>
       <header className="ad-detail-head">
-        <button type="button" className="ad-btn ghost ad-back" onClick={onBack}>
-          <ArrowLeft aria-hidden="true" /> All reports
-        </button>
+        <div className="ad-detail-nav">
+          <button type="button" className="ad-btn ghost ad-back" onClick={onBack}>
+            <ArrowLeft aria-hidden="true" /> Back to inbox
+          </button>
+          {onNavigate && (
+            <div className="ad-ticket-nav" role="group" aria-label="Navigate reports">
+              <button
+                type="button"
+                className="ad-iconbtn"
+                aria-label="Previous report"
+                disabled={!hasPrev}
+                onClick={() => onNavigate(-1)}
+              >
+                <ChevronLeft aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                className="ad-iconbtn"
+                aria-label="Next report"
+                disabled={!hasNext}
+                onClick={() => onNavigate(1)}
+              >
+                <ChevronRight aria-hidden="true" />
+              </button>
+            </div>
+          )}
+        </div>
         <p className="ad-id">
           {report.id} · {c.tenantName}
         </p>

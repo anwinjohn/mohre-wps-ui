@@ -62,6 +62,8 @@ export interface ReportSummary {
   failedCalls: number;
   assignee?: string | null;
   ticket?: TicketRef | null;
+  /** How many submissions share this error fingerprint (1 = single). */
+  occurrences?: number;
 }
 
 export interface ReportQuery {
@@ -98,6 +100,21 @@ export interface ReportPatch {
   resolutionNotes?: string;
 }
 
+/** Result of the date-range deduplication purge. */
+export interface PurgeDuplicatesResult {
+  /** Duplicate rows removed (merged into their canonical record). */
+  purged: number;
+  /** Canonical records that absorbed the duplicates. */
+  consolidated: number;
+}
+
+export interface PurgeDuplicatesInput {
+  /** Inclusive start of the purge window, ISO 8601. */
+  fromDate: string;
+  /** Inclusive end of the purge window, ISO 8601. */
+  toDate: string;
+}
+
 export interface AdminLogsApi {
   listReports(q: ReportQuery): Promise<ReportPage>;
   getReport(id: string): Promise<BugReportRecord>;
@@ -105,6 +122,8 @@ export interface AdminLogsApi {
   updateReport(id: string, patch: ReportPatch): Promise<BugReportRecord>;
   /** Backend creates the help-desk ticket (credentials stay server-side). Must be idempotent per report. */
   createTicket(id: string, input: TicketInput): Promise<TicketRef>;
+  /** Merges duplicate reports with identical error fingerprints inside the window. */
+  purgeDuplicates(input: PurgeDuplicatesInput): Promise<PurgeDuplicatesResult>;
 }
 
 export type { BugReportReceipt };

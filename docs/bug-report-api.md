@@ -267,6 +267,7 @@ Response `200`:
       "hasApplicationShot": true,
       "apiCalls": 1,
       "failedCalls": 1,
+      "occurrences": 1,
       "assignee": null,
       "ticket": null
     }
@@ -287,6 +288,10 @@ Response `200`:
 **before** the `status`/`severity` filters, so the status tabs always show how
 many reports each state holds for the current filter set. `tenants` lists every
 organisation present in the current filter set (for the org dropdown).
+
+`occurrences` counts submissions sharing this row's error fingerprint
+(canonical records produced by 2.5 carry the merged total; rows never merged
+report `1`). The admin inbox shows an `×N` badge when it is above 1.
 
 ### 2.2 GET /bug-reports/{id} (view)
 
@@ -386,6 +391,45 @@ Response `201`:
 
 On success the report's `status` becomes `ticket_created` and its `ticket`
 field is populated with this object.
+
+### 2.5 POST /v1/admin/bug-reports/purge-duplicates (deduplication purge)
+
+Admin-only maintenance operation. Consolidates every duplicate report inside
+the given `received_at` window that shares an **error fingerprint** into one
+canonical record per fingerprint and deletes the redundant rows. The canonical
+record keeps the earliest `received_at`, the latest metadata (status,
+severity, assignee, notes, ticket) and the merged occurrence count.
+
+Requires the admin RBAC menu to carry the `purge` action flag; callers without
+it get `403`. Every call is audit-logged.
+
+Request (both fields required, ISO 8601, `fromDate <= toDate`):
+
+```json
+{
+  "fromDate": "2026-12-10T00:00:00.000Z",
+  "toDate": "2026-12-17T23:59:59.999Z"
+}
+```
+
+Validation:
+
+- Missing or malformed dates → `422 VALIDATION_ERROR`.
+- `fromDate > toDate` → `422 VALIDATION_ERROR`.
+- Windows wider than 92 days are rejected with `422` (split large backlogs).
+
+Response `200`:
+
+```json
+{
+  "purged": 14,
+  "consolidated": 3
+}
+```
+
+`purged` = duplicate rows removed; `consolidated` = canonical records that
+absorbed them. The operation is idempotent: running it twice over the same
+window returns `{ "purged": 0, "consolidated": 0 }` the second time.
 
 ## 3. PostgreSQL schema
 

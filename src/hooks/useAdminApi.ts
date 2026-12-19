@@ -1,6 +1,7 @@
 import type {
   AdminLogsApi,
   BugReportRecord,
+  PurgeDuplicatesResult,
   ReportPage,
   ReportQuery,
   TicketInput,
@@ -14,6 +15,7 @@ import { apiClient } from '../services/apiClient';
  *   GET   /bug-reports/:id
  *   PATCH /bug-reports/:id            {status?, severity?, assignee?, resolutionNotes?}
  *   POST  /bug-reports/:id/ticket     {title, description, priority, includeScreenshots, includeApiTrace}
+ *   POST  /v1/admin/bug-reports/purge-duplicates   {fromDate, toDate}
  * All calls go through apiClient (bearer token, ECDH/AES envelope, timeout, retries).
  */
 
@@ -93,6 +95,21 @@ export function httpAdminApi(): AdminLogsApi {
       if (!assertObject(ticket, 'ticket') || !ticket.id)
         throw new Error('Bug report API returned an invalid ticket');
       return ticket;
+    },
+
+    async purgeDuplicates(input): Promise<PurgeDuplicatesResult> {
+      const response = await apiClient.post<unknown>(
+        '/v1/admin/bug-reports/purge-duplicates',
+        input
+      );
+      const result = unwrap<PurgeDuplicatesResult>(response.data);
+      if (
+        !assertObject(result, 'purge') ||
+        typeof result.purged !== 'number' ||
+        typeof result.consolidated !== 'number'
+      )
+        throw new Error('Bug report API returned an invalid purge result');
+      return result;
     },
   };
 }
