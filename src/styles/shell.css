@@ -395,6 +395,21 @@
   background: rgba(190, 60, 60, 0.1);
 }
 
+/* ============ Shared loading spinner ============ */
+@keyframes pg-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.spinner {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 3px solid rgba(24, 167, 181, 0.25);
+  border-top-color: #18a7b5;
+  animation: pg-spin 0.8s linear infinite;
+}
+
 /* ============ Header tenant chip ============ */
 .d-tenant {
   display: flex;

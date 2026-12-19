@@ -10,6 +10,7 @@ import bannerImage from '../assets/header_banner.webp';
 import LoginPage from '../pages/Login';
 import AccessDenied from '../pages/AccessDenied';
 import { OrganisationPickerScreen } from '../pages/OrganisationPickerScreen';
+import '../styles/shell.css';
 
 function RouteAnnouncer({ routes }: { routes: NavRoute[] }) {
   const location = useLocation();
@@ -31,7 +32,11 @@ function PageFallback() {
 
 function LoadingScreen() {
   return (
-    <div className="flex min-h-screen items-center justify-center bg-slate-50">
+    <div
+      className="flex min-h-screen items-center justify-center bg-slate-50"
+      role="status"
+      aria-live="polite"
+    >
       <span className="spinner" aria-hidden="true" />
       <span className="sr-only">Loading…</span>
     </div>

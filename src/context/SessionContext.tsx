@@ -19,6 +19,7 @@ import { permissionGuard } from '../services/permissionGuard';
 import {
   clearUserSession,
   isTokenExpired,
+  loadUserSession,
   persistUserSession,
   type UserSession,
 } from '../services/userSessionStore';
@@ -98,6 +99,25 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const userId = session?.user.id ?? null;
   const organizationId = session?.selectedOrganization?.id ?? null;
+
+  // Cold-start bootstrap: restore a persisted session (if any) so status
+  // always leaves 'loading'. Skipping this left the app on a blank screen.
+  useEffect(() => {
+    let active = true;
+    void loadUserSession().then((restored) => {
+      if (!active) return;
+      if (restored) {
+        void setAuthToken(restored.token.accessToken);
+        setSession(restored);
+        setStatus('authenticated');
+      } else {
+        setStatus('anonymous');
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // One access fetch at a time; the latest selection wins. Concurrent calls
   // for the same user+organisation share one in-flight promise.
