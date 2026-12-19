@@ -53,6 +53,19 @@ export async function getUserAccess(
   ) {
     throw new Error('Access response had an unexpected shape');
   }
+  // Every node must carry a permissions object; the view flag drives both
+  // sidebar visibility and route access, so a missing map is a hard error.
+  const assertPermissions = (nodes: unknown[]): void => {
+    for (const node of nodes) {
+      const obj = assertObject(node, 'Access menu');
+      const perms = assertObject(obj.permissions, 'Access menu permissions');
+      if (typeof perms.view !== 'boolean') {
+        throw new Error('Access menu is missing a boolean view permission');
+      }
+      if (Array.isArray(obj.children)) assertPermissions(obj.children);
+    }
+  };
+  assertPermissions(body.menus);
   return body as unknown as OrganizationAccess;
 }
 

@@ -15,6 +15,7 @@ import {
 } from '../services/apiClient';
 import { authenticateUser } from '../services/authApi';import { getUserAccess } from '../services/accessApi';
 import { loader } from '../services/loader/loaderService';
+import { permissionGuard } from '../services/permissionGuard';
 import {
   clearUserSession,
   isTokenExpired,
@@ -118,6 +119,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       const run = (async (): Promise<OrganizationAccess | null> => {
         const seq = ++accessSeq.current;
         setAccessLoading(true);
+      permissionGuard.setHydrating(true);
         setAccessError(null);
         const work = getUserAccess(forUserId, forOrgId);
         try {
@@ -129,10 +131,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
               }));
           if (seq !== accessSeq.current) return null; // superseded by a newer selection
           setAccess(next);
+          permissionGuard.setAccess(next);
           return next;
         } catch (error) {
           if (seq !== accessSeq.current) return null;
           setAccess(null);
+          permissionGuard.setAccess(null);
+          permissionGuard.setHydrating(false);
           setAccessError(
             error instanceof Error
               ? error.message
@@ -156,6 +161,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setAccess(null);
       setAccessError(null);
       setAccessLoading(false);
+      permissionGuard.setAccess(null);
+      permissionGuard.setHydrating(true);
       return;
     }
     void fetchAccess(userId, organizationId);

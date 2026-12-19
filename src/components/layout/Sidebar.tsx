@@ -64,9 +64,11 @@ export function Sidebar({
     selectedOrganization,
   } = useSession();
   const menus = access?.menus ?? [];
+  // Strict visibility rule: hide any node whose role cannot view it.
+  const visibleMenus = menus.filter((m) => m.permissions.view === true);
   const [manualOpen, setManualOpen] = useState<Set<string>>(new Set());
 
-  const activeGroupId = menus.find(
+  const activeGroupId = visibleMenus.find(
     (m) => m.path === active || m.children.some((c) => c.path === active)
   )?.id;
 
@@ -79,7 +81,7 @@ export function Sidebar({
     });
 
   const groups: { group: string; items: AccessMenuNode[] }[] = [];
-  for (const m of menus) {
+  for (const m of visibleMenus) {
     const last = groups[groups.length - 1];
     if (last && last.group === m.group) last.items.push(m);
     else groups.push({ group: m.group, items: [m] });
@@ -246,7 +248,9 @@ export function Sidebar({
                         </div>
                         {expanded && (
                           <ul>
-                            {item.children.map((child) => {
+                            {item.children
+                              .filter((c) => c.permissions.view === true)
+                              .map((child) => {
                               const ChildIcon =
                                 MENU_ICONS[child.icon] ?? MENU_ICONS.dashboard;
                               return (

@@ -3,6 +3,7 @@ import { useEffect, Suspense } from 'react';
 import { useAccessRoutes, type NavRoute } from './routes';
 import { ProtectedRoute, RequireAuth } from './ProtectedRoute';
 import { ORGANISATION_PICKER_PATH, useSession } from '../context/SessionContext';
+import { permissionGuard } from '../services/permissionGuard';
 import { AppLayout } from '../components/layout/AppLayout';
 import { useShellSession } from '../hooks/useShellSession';
 import bannerImage from '../assets/header_banner.webp';
@@ -77,6 +78,11 @@ export default function AppRoutes({ keyPath }: { keyPath: string }) {
   const navigate = useNavigate();
   const routes = useAccessRoutes();
   const route = routes.find((r) => r.path === keyPath);
+
+  // Route-level enforcement: a path whose menu lacks view:true must never
+  // render (or fire its data-fetching effects). While access is hydrating
+  // the check stays open so navigation is not falsely rejected.
+  const pathAllowed = permissionGuard.canViewPath(keyPath);
   const isDashboard =
     route?.isDashboard === true || keyPath === (access?.landingPath ?? '/dashboard');
 
@@ -125,6 +131,10 @@ export default function AppRoutes({ keyPath }: { keyPath: string }) {
 
   const landingPath =
     routes.find((r) => r.isDashboard)?.path ?? access.landingPath;
+
+  if (!pathAllowed) {
+    return <Navigate to={landingPath} replace />;
+  }
 
   return (
     <AppLayout

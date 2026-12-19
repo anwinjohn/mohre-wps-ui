@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Mail, MessageSquare, Plus, Pencil, Trash2, Eye, Save } from 'lucide-react';
 import { useSession } from '../context/SessionContext';
+import { permissionGuard } from '../services/permissionGuard';
 import {
   ConfirmDialog,
   EmptyState,
@@ -158,6 +159,11 @@ export default function NotificationBuilder() {
 
   async function deleteTemplate() {
     if (!deleting) return;
+    if (!permissionGuard.guard('notification-templates', 'delete', {
+      message: 'delete notification templates',
+    })) {
+      return;
+    }
     setPageBusy(true);
     try {
       await notificationApi.deleteTemplate(deleting.id, tenantId);
@@ -196,7 +202,14 @@ export default function NotificationBuilder() {
         {loadError && <ErrorBanner message={loadError} onRetry={() => void refresh()} />}
         <button
           className={`${BUTTON} a-btn--primary`}
-          onClick={() => setEditing(blankDraft())}
+          onClick={() => {
+            if (!permissionGuard.guard('notification-templates', 'create', {
+              message: 'create notification templates',
+            })) {
+              return;
+            }
+            setEditing(blankDraft());
+          }}
         >
           <Plus className="h-4 w-4" aria-hidden="true" /> New template
         </button>
@@ -251,13 +264,27 @@ export default function NotificationBuilder() {
                   </button>
                   <button
                     className={`${BUTTON} a-btn--ghost`}
-                    onClick={() => setEditing(draftFromTemplate(template))}
+                    onClick={() => {
+                      if (!permissionGuard.guard('notification-templates', 'edit', {
+                        message: 'edit notification templates',
+                      })) {
+                        return;
+                      }
+                      setEditing(draftFromTemplate(template));
+                    }}
                   >
                     <Pencil className="h-3.5 w-3.5" aria-hidden="true" /> Edit
                   </button>
                   <button
                     className={`${BUTTON} a-btn--danger`}
-                    onClick={() => setDeleting(template)}
+                    onClick={() => {
+                      if (!permissionGuard.guard('notification-templates', 'delete', {
+                        message: 'delete notification templates',
+                      })) {
+                        return;
+                      }
+                      setDeleting(template);
+                    }}
                     aria-label={`Delete ${template.name}`}
                   >
                     <Trash2 className="h-3.5 w-3.5" aria-hidden="true" /> Delete

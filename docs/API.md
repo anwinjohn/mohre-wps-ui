@@ -140,6 +140,9 @@ Mock response (`200`):
       "group": "",
       "order": 1,
       "isDashboard": true,
+      "permissions": {
+        "view": true
+      },
       "children": []
     },
     {
@@ -150,6 +153,14 @@ Mock response (`200`):
       "group": "services",
       "order": 2,
       "isDashboard": false,
+      "permissions": {
+        "view": true,
+        "create": true,
+        "edit": true,
+        "delete": false,
+        "upload": true,
+        "export": true
+      },
       "children": [
         {
           "id": "employee-directory",
@@ -159,6 +170,14 @@ Mock response (`200`):
           "group": "services",
           "order": 1,
           "isDashboard": false,
+          "permissions": {
+            "view": true,
+            "create": true,
+            "edit": true,
+            "delete": false,
+            "upload": true,
+            "export": true
+          },
           "children": []
         },
         {
@@ -169,6 +188,12 @@ Mock response (`200`):
           "group": "services",
           "order": 2,
           "isDashboard": false,
+          "permissions": {
+            "view": true,
+            "submit": true,
+            "approve": false,
+            "reject": true
+          },
           "children": []
         }
       ]
@@ -181,6 +206,55 @@ Mock response (`200`):
       "group": "insights",
       "order": 3,
       "isDashboard": false,
+      "permissions": {
+        "view": true
+      },
+      "children": []
+    },
+    {
+      "id": "notification-templates",
+      "label": "Notification Templates",
+      "path": "/settings/notification-templates",
+      "icon": "file-cog",
+      "group": "account",
+      "order": 4,
+      "isDashboard": false,
+      "permissions": {
+        "view": true,
+        "create": true,
+        "edit": true,
+        "delete": false
+      },
+      "children": []
+    },
+    {
+      "id": "audit-logs",
+      "label": "Audit Logs",
+      "path": "/admin/logs",
+      "icon": "history",
+      "group": "account",
+      "order": 5,
+      "isDashboard": false,
+      "permissions": {
+        "view": true,
+        "export": true
+      },
+      "children": []
+    },
+    {
+      "id": "payroll-runs",
+      "label": "Payroll Release",
+      "path": "/payroll/release",
+      "icon": "wallet",
+      "group": "treasury",
+      "order": 6,
+      "isDashboard": false,
+      "permissions": {
+        "view": false,
+        "edit": true,
+        "approve": true,
+        "release": true
+      },
       "children": []
     }
   ]
@@ -189,6 +263,16 @@ Mock response (`200`):
 
 Rules:
 
+- Every node carries a `permissions` object with granular boolean action
+  flags. The standard keys are `view, create, edit, delete, upload, download,
+  export, submit, approve, reject, approve_l2, release`; organisations may
+  add custom keys — the client treats unknown keys generically and missing
+  keys as denied.
+- `view` is mandatory on every node and must be a boolean. `view: false`
+  hides the menu from the sidebar and blocks navigation to its path, even
+  when other flags are `true` (see the `payroll-runs` example above: a
+  restricted approver can act on items inside the page from elsewhere, but
+  cannot open the page itself).
 - `menus` is an ordered tree, depth max 2 (section → item). `group` groups
   top-level items into labelled sidebar sections (`""` renders standalone).
 - `icon` must be one of the client's known icon keys; unknown keys fall back
@@ -197,6 +281,10 @@ Rules:
   selection/switch.
 - Paths the client bundle does not know yet render a "coming soon" placeholder,
   so new menus can ship before their pages exist.
+- The client enforces `permissions.view === true` for sidebar visibility and
+  route access, and checks the individual action flags (via the client-side
+  permission guard) before dispatching sensitive operations. The backend
+  must re-validate every action server-side; client flags are UX only.
 
 ## GET /v1/dashboard/summary
 

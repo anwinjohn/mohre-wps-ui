@@ -54,6 +54,8 @@ export function flattenAccessRoutes(menus: AccessMenuNode[]): NavRoute[] {
   const routes: NavRoute[] = [];
   const walk = (nodes: AccessMenuNode[]) => {
     for (const node of nodes) {
+      // Strict visibility rule: only nodes the role can view become routes.
+      if (node.permissions.view !== true) continue;
       routes.push(toRoute(node));
       walk(node.children);
     }
