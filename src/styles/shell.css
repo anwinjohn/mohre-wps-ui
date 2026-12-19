@@ -197,3 +197,141 @@
 .d-notif-empty small {
   opacity: 0.65;
 }
+
+/* ============ Header org switcher modal ============ */
+.d-orgswitch {
+  width: min(520px, 100%);
+}
+.d-orgswitch-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 180px;
+  max-height: min(56vh, 420px);
+  overflow-y: auto;
+}
+.d-orgswitch-note {
+  font-size: 0.875rem;
+  color: var(--deep);
+  opacity: 0.75;
+}
+.d-orgswitch-search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 12px;
+  border: 1px solid rgba(18, 63, 97, 0.14);
+  border-radius: 12px;
+  background: #f8fafc;
+}
+.d-orgswitch-search svg {
+  width: 16px;
+  height: 16px;
+  color: rgba(18, 63, 97, 0.45);
+  flex: none;
+}
+.d-orgswitch-search input {
+  flex: 1;
+  min-width: 0;
+  height: 42px;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 0.875rem;
+  color: var(--deep);
+  outline: none;
+}
+.d-orgswitch-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.d-orgswitch-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+.d-orgswitch-item:hover:not(:disabled),
+.d-orgswitch-item:focus-visible {
+  background: rgba(24, 167, 181, 0.08);
+}
+.d-orgswitch-item:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+.d-orgswitch-item.is-picked {
+  border-color: #18a7b5;
+  background: rgba(24, 167, 181, 0.12);
+}
+.d-orgswitch-item.is-current {
+  background: rgba(24, 167, 181, 0.06);
+}
+.d-orgswitch-avatar {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(135deg, #18a7b5, #264b56);
+  color: #fff;
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+.d-orgswitch-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+.d-orgswitch-text strong {
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--deep);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.d-orgswitch-text small {
+  font-size: 0.75rem;
+  color: var(--deep);
+  opacity: 0.6;
+}
+.d-orgswitch-mark {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  color: #18a7b5;
+}
+.d-orgswitch-mark.is-idle {
+  color: rgba(18, 63, 97, 0.3);
+}
+.d-orgswitch-mark.is-current {
+  color: #12958f;
+}
+
+/* ============ Header tenant chip ============ */
+.d-tenant {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.d-tenant .d-user {
+  cursor: default;
+}
+.d-tenant .d-switch {
+  flex: none;
+}

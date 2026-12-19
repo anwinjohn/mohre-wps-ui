@@ -1,34 +1,36 @@
 import { useEffect, useRef } from 'react';
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
-import { ROUTE_MAP } from './routes';
+import { staticRouteKey } from './routes';
 import { logPageAccess } from '../data/api';
 import { ORGANISATION_PICKER_PATH, useSession } from '../context/SessionContext';
 
 /**
- * Route guard: enforces RBAC against the user's role in the active
- * organisation, requires an ACTIVE selected organization before the shell
- * loads, and writes every protected-page visit to the audit log.
+ * Route guard: requires an ACTIVE selected organization before the shell
+ * loads, and writes every protected-page visit to the audit log. Path-level
+ * authorization comes from the access API — routes only exist for menus the
+ * user's role can see, so any other path falls through to the catch-all.
  */
 export function ProtectedRoute() {
   const { user, selectedOrganization, organizations } = useSession();
   const location = useLocation();
-  const route = ROUTE_MAP[location.pathname];
+  const routeKey = staticRouteKey(location.pathname);
+
   const logKey = `${user?.id ?? '-'}|${selectedOrganization?.id ?? '-'}|${
     location.pathname
   }`;
   const loggedKey = useRef<string | null>(null);
 
   useEffect(() => {
-    if (!user || !selectedOrganization || !route) return;
+    if (!user || !selectedOrganization || !routeKey) return;
     if (loggedKey.current === logKey) return;
     loggedKey.current = logKey;
     void logPageAccess({
       tenantId: selectedOrganization.id,
       path: location.pathname,
-      pageKey: route.key,
+      pageKey: routeKey,
       allowed: true,
     });
-  }, [user, selectedOrganization, route, logKey, location.pathname]);
+  }, [user, selectedOrganization, routeKey, logKey, location.pathname]);
 
   // No organisation membership at all: the user goes through onboarding on
   // the dashboard, so no gate applies.
@@ -37,7 +39,11 @@ export function ProtectedRoute() {
   // Has memberships but nothing selected yet: back to the picker.
   if (!selectedOrganization) {
     return (
-      <Navigate to={ORGANISATION_PICKER_PATH} replace state={{ from: location.pathname }} />
+      <Navigate
+        to={ORGANISATION_PICKER_PATH}
+        replace
+        state={{ from: location.pathname }}
+      />
     );
   }
 

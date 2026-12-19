@@ -1,28 +1,28 @@
 import { useMemo } from 'react';
 import { useSession } from '../context/SessionContext';
 import type { Session, Tenant } from '../types/session';
+import type { OrganizationSummary } from '../types/login';
 
 export interface ShellSession {
   session: Session;
-  /** Null when the user has no selected organisation (onboarding state). */
+  /**
+   * Active organisation for the header chip: code + name. Null while the
+   * user has no selected organisation (onboarding state).
+   */
   tenant: Tenant | null;
-  switchTenant: (id: string) => Promise<void>;
+  /** Full switch flow; resolves to the new organisation's landing path. */
+  switchOrganization: (org: OrganizationSummary) => Promise<string>;
   signOut: () => Promise<void>;
 }
 
 /**
  * Adapts the secure session store into the shape the shell chrome expects.
- * The tenant list is derived from the login response's organizations; the
- * active tenant mirrors the session's selectedOrganization.
+ * The tenant chip mirrors the session's selectedOrganization; switching runs
+ * the session's full flow (persist, re-fetch role/menus, loader).
  */
 export function useShellSession(): ShellSession {
-  const {
-    user,
-    organizations,
-    selectedOrganization,
-    selectOrganization,
-    signOut,
-  } = useSession();
+  const { user, organizations, selectedOrganization, switchOrganization, signOut } =
+    useSession();
 
   const role = user?.role ?? '';
 
@@ -34,6 +34,7 @@ export function useShellSession(): ShellSession {
       },
       tenants: (organizations ?? []).map((org) => ({
         id: org.id,
+        code: org.code,
         name: org.name,
         role,
       })),
@@ -44,6 +45,7 @@ export function useShellSession(): ShellSession {
   const tenant: Tenant | null = selectedOrganization
     ? {
         id: selectedOrganization.id,
+        code: selectedOrganization.code,
         name: selectedOrganization.name,
         role,
       }
@@ -52,11 +54,7 @@ export function useShellSession(): ShellSession {
   return {
     session,
     tenant,
-    switchTenant: (id) => {
-      const target = (organizations ?? []).find((org) => org.id === id);
-      if (target && target.status === 'ACTIVE') return selectOrganization(target);
-      return Promise.resolve();
-    },
+    switchOrganization: (org) => switchOrganization(org),
     signOut,
   };
 }

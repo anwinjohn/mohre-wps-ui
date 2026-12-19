@@ -21,7 +21,7 @@ import {
   BadgeCheck,
   Building2,
 } from 'lucide-react';
-import { fetchDashboard } from '../data/data';
+import { getDashboardSummary } from '../services/accessApi';
 import type { DashboardData } from '../types/session';
 import { useSession } from '../context/SessionContext';
 import '../styles/dashboard.css';
@@ -532,29 +532,32 @@ function OnboardingBanner() {
 }
 
 export default function Dashboard() {
-  const { organizations, selectedOrganization } = useSession();
+  const { user, selectedOrganization, organizations } = useSession();
   const hasOrganizations = (organizations?.length ?? 0) > 0;
   const [data, setData] = useState<DashboardData | null>(null);
   const [error, setError] = useState('');
   const [retry, setRetry] = useState(0);
+  const userId = user?.id ?? '';
+  const orgId = selectedOrganization?.id ?? '';
 
   useEffect(() => {
-    // No organisation selected yet (onboarding): skip the org-scoped fetch
-    // entirely instead of querying with a blank tenant id.
-    if (!selectedOrganization) return;
+    // No organisation selected yet (onboarding): skip the fetch entirely
+    // instead of querying with a blank org id.
+    if (!userId || !orgId) return;
     let cancelled = false;
     setData(null);
     setError('');
-    fetchDashboard(selectedOrganization.id)
+    getDashboardSummary(userId, orgId)
       .then((d) => !cancelled && setData(d))
       .catch(
         () =>
-          !cancelled && setError("We couldn't load this organisation's data.")
+          !cancelled &&
+          setError("We couldn't load this organisation's dashboard. Try again.")
       );
     return () => {
       cancelled = true;
     };
-  }, [retry, selectedOrganization]);
+  }, [retry, userId, orgId]);
 
   if (!hasOrganizations) {
     return <OnboardingBanner />;

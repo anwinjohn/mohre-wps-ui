@@ -1,12 +1,12 @@
 import { Link, useLocation } from 'react-router-dom';
 import { ShieldAlert } from 'lucide-react';
-import { ROUTE_MAP } from '../routing/routes';
+import { staticRouteLabel } from '../routing/routes';
 import { useSession } from '../context/SessionContext';
 
 export default function AccessDenied() {
   const location = useLocation();
   const state = location.state as { from?: string } | null;
-  const route = state?.from ? ROUTE_MAP[state.from] : undefined;
+  const route = state?.from ? { label: staticRouteLabel(state.from) } : undefined;
   const { user, selectedOrganization } = useSession();
 
   return (

@@ -6,7 +6,6 @@ import {
   Loader2,
   LogOut,
   Search,
-  NotebookPen,
   AlertCircle,
   Lock,
 } from 'lucide-react';

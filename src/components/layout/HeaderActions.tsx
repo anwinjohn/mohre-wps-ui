@@ -1,13 +1,27 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Bell, Building2, Check, ChevronDown, LogOut } from 'lucide-react';
-import type { Session, Tenant } from '../../types/session';
+import {
+  Bell,
+  Building2,
+  Check,
+  ChevronDown,
+  Loader2,
+  Lock,
+  LogOut,
+  Repeat,
+  Search,
+  X,
+} from 'lucide-react';
+import type { Session } from '../../types/session';
 import type { AppNotification } from '../../types/notifications';
+import type { OrganizationSummary } from '../../types/login';
 import { useDismissable } from '../../hooks/useDismissable';
+import { getUserOrganizations } from '../../services/accessApi';
+import { useSession } from '../../context/SessionContext';
+import { loader } from '../../services/loader/loaderService';
 import { NotificationPanel } from './NotificationPanel';
 
-type MenuId = 'tenant' | 'notifications';
-
 const NOTIF_PANEL_ID = 'd-notif-panel';
+const SEARCH_THRESHOLD = 5;
 
 const initials = (name: string) =>
   name
@@ -18,122 +32,226 @@ const initials = (name: string) =>
     .join('')
     .toUpperCase();
 
-/* ---------------- organisation switcher ---------------- */
-interface TenantMenuProps {
-  session: Session;
-  /** Null in the onboarding state (no selected organisation yet). */
-  tenant: Tenant | null;
-  open: boolean;
-  onToggle: () => void;
+/* ---------------- organisation switcher modal ---------------- */
+
+interface SwitchModalProps {
   onClose: () => void;
-  onSwitch: (id: string) => void;
-  onSignOut: () => void;
+  onConfirm: (org: OrganizationSummary) => Promise<void>;
 }
 
-function TenantMenu({
-  session,
-  tenant,
-  open,
-  onToggle,
-  onClose,
-  onSwitch,
-  onSignOut,
-}: TenantMenuProps) {
-  const ref = useRef<HTMLDivElement>(null);
-  const btn = useRef<HTMLButtonElement>(null);
-
-  const items = (): HTMLElement[] =>
-    Array.from(
-      ref.current?.querySelectorAll<HTMLElement>('[role^="menuitem"]') || []
-    );
-
-  const close = (refocus: boolean) => {
-    onClose();
-    if (refocus) btn.current?.focus();
-  };
-
-  useDismissable(open, ref, close);
+/**
+ * The selection list from the onboarding picker, embedded in a modal:
+ * status badges, ACTIVE-only selection, current org highlighted. Confirm
+ * hands the pick to the session's switch flow, which persists the choice,
+ * re-fetches role/menus and lands on the new organisation's dashboard.
+ */
+function OrganizationSwitchModal({ onClose, onConfirm }: SwitchModalProps) {
+  const { user, selectedOrganization } = useSession();
+  const [orgs, setOrgs] = useState<OrganizationSummary[] | null>(null);
+  const [loadError, setLoadError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const [query, setQuery] = useState('');
+  const [pendingId, setPendingId] = useState<string | null>(null);
+  const [switching, setSwitching] = useState(false);
 
   useEffect(() => {
-    if (!open) return;
-    const list = Array.from(
-      ref.current?.querySelectorAll<HTMLElement>('[role^="menuitem"]') || []
-    );
-    (
-      list.find((el) => el.getAttribute('aria-checked') === 'true') || list[0]
-    )?.focus();
-  }, [open]);
-
-  const onMenuKey = (e: React.KeyboardEvent<HTMLDivElement>) => {
-    const list = items();
-    const i = list.indexOf(document.activeElement as HTMLElement);
-    const go = (n: number) => {
-      e.preventDefault();
-      list[(n + list.length) % list.length]?.focus();
+    let cancelled = false;
+    setOrgs(null);
+    setLoadError(false);
+    const userId = user?.id ?? '';
+    loader
+      .track(getUserOrganizations(userId), {
+        message: 'Loading your organisations',
+        immediate: true,
+      })
+      .then((list) => {
+        if (!cancelled) setOrgs(list);
+      })
+      .catch(() => {
+        if (!cancelled) setLoadError(true);
+      });
+    return () => {
+      cancelled = true;
     };
-    if (e.key === 'ArrowDown') go(i + 1);
-    else if (e.key === 'ArrowUp') go(i - 1);
-    else if (e.key === 'Home') go(0);
-    else if (e.key === 'End') go(list.length - 1);
-    else if (e.key === 'Tab') onClose();
+  }, [user?.id, attempt]);
+
+  const filtered = useFilteredOrganizations(orgs, query);
+  const pending = orgs?.find((o) => o.id === pendingId) ?? null;
+
+  const canConfirm =
+    pending !== null &&
+    pending.status === 'ACTIVE' &&
+    pending.id !== selectedOrganization?.id &&
+    !switching;
+
+  const confirm = async () => {
+    if (!pending) return;
+    setSwitching(true);
+    try {
+      await onConfirm(pending);
+      onClose();
+    } catch {
+      setSwitching(false);
+    }
   };
 
   return (
-    <div className="d-tenant" ref={ref}>
-      <button
-        ref={btn}
-        type="button"
-        className="d-glass d-user"
-        aria-haspopup="menu"
-        aria-expanded={open}
-        onClick={onToggle}
+    <div
+      className="a-backdrop"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget && !switching) onClose();
+      }}
+    >
+      <div
+        className="a-modal a-modal--sm d-orgswitch"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="d-orgswitch-title"
       >
-        <span className="d-avatar" aria-hidden="true">
-          {initials(session.user.name) || 'U'}
-        </span>
-        <span className="d-user-text">
-          <strong>{tenant?.name ?? 'No organisation'}</strong>
-          <small>Corporate Portal</small>
-        </span>
-        <ChevronDown aria-hidden="true" />
-      </button>
-      {open && (
-        <div
-          className="d-menu"
-          role="menu"
-          aria-label="Switch organisation"
-          onKeyDown={onMenuKey}
-        >
-          <p className="d-menu-label">Organisations</p>
-          {session.tenants.map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              role="menuitemradio"
-              aria-checked={t.id === tenant?.id}
-              onClick={() => {
-                onSwitch(t.id);
-                close(true);
-              }}
-            >
-              <Building2 aria-hidden="true" />
-              <span className="m-text">
-                {t.name}
-                <small>{t.role}</small>
-              </span>
-              {t.id === tenant?.id && (
-                <Check aria-hidden="true" className="d-check" />
-              )}
-            </button>
-          ))}
-          <hr />
-          <button type="button" role="menuitem" onClick={onSignOut}>
-            <LogOut aria-hidden="true" />
-            <span>Sign out</span>
+        <div className="a-modal-head">
+          <h2 id="d-orgswitch-title">Switch Organization</h2>
+          <button
+            type="button"
+            className="a-icon-btn"
+            onClick={onClose}
+            disabled={switching}
+            aria-label="Close dialog"
+          >
+            <X aria-hidden="true" />
           </button>
         </div>
-      )}
+        <div className="a-modal-body d-orgswitch-body">
+          {orgs === null && !loadError ? (
+            <p className="d-orgswitch-note" role="status">
+              Loading your organisations…
+            </p>
+          ) : loadError ? (
+            <>
+              <p className="d-orgswitch-note" role="alert">
+                We couldn't load your organisations. Check your connection and
+                try again.
+              </p>
+              <button
+                type="button"
+                className="a-btn a-btn--ghost"
+                onClick={() => setAttempt((n) => n + 1)}
+              >
+                Try again
+              </button>
+            </>
+          ) : (
+            <>
+              {orgs !== null && orgs.length > SEARCH_THRESHOLD && (
+                <div className="d-orgswitch-search">
+                  <Search aria-hidden="true" />
+                  <input
+                    type="search"
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    placeholder={`Search ${orgs.length} organisations…`}
+                    aria-label="Search organisations"
+                  />
+                </div>
+              )}
+              {orgs !== null && orgs.length === 0 ? (
+                <p className="d-orgswitch-note">
+                  No organisations are linked to your account yet.
+                </p>
+              ) : filtered.length === 0 ? (
+                <p className="d-orgswitch-note">No organisations match your search.</p>
+              ) : (
+                <ul className="d-orgswitch-list">
+                  {filtered.map((org) => {
+                    const picked = pendingId === org.id;
+                    const current = selectedOrganization?.id === org.id;
+                    const selectable = org.status === 'ACTIVE';
+                    return (
+                      <li key={org.id}>
+                        <button
+                          type="button"
+                          disabled={!selectable}
+                          aria-pressed={picked}
+                          onClick={() => selectable && setPendingId(org.id)}
+                          className={`d-orgswitch-item${picked ? ' is-picked' : ''}${current ? ' is-current' : ''}`}
+                        >
+                          <span className="d-orgswitch-avatar" aria-hidden="true">
+                            {initials(org.name)}
+                          </span>
+                          <span className="d-orgswitch-text">
+                            <strong>
+                              {org.code} — {org.name}
+                            </strong>
+                            <small>
+                              {current ? 'Current organisation · ' : ''}
+                              {org.status}
+                            </small>
+                          </span>
+                          {current ? (
+                            <Check
+                              aria-hidden="true"
+                              className="d-orgswitch-mark is-current"
+                            />
+                          ) : picked ? (
+                            <Check aria-hidden="true" className="d-orgswitch-mark" />
+                          ) : selectable ? (
+                            <ChevronDown
+                              aria-hidden="true"
+                              className="d-orgswitch-mark is-idle"
+                            />
+                          ) : (
+                            <Lock
+                              aria-hidden="true"
+                              className="d-orgswitch-mark is-idle"
+                              aria-label={`${org.status} — unavailable`}
+                            />
+                          )}
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </>
+          )}
+        </div>
+        <div className="a-modal-foot">
+          <button
+            type="button"
+            className="a-btn a-btn--ghost"
+            onClick={onClose}
+            disabled={switching}
+          >
+            Close
+          </button>
+          <button
+            type="button"
+            className="a-btn a-btn--primary"
+            onClick={() => void confirm()}
+            disabled={!canConfirm}
+          >
+            {switching ? (
+              <>
+                <Loader2 className="a-spin" aria-hidden="true" /> Switching…
+              </>
+            ) : (
+              'Switch organization'
+            )}
+          </button>
+        </div>
+      </div>
     </div>
+  );
+}
+
+function useFilteredOrganizations(
+  orgs: OrganizationSummary[] | null,
+  query: string
+): OrganizationSummary[] {
+  const list = orgs ?? [];
+  const q = query.trim().toLowerCase();
+  if (!q) return list;
+  return list.filter(
+    (o) => o.name.toLowerCase().includes(q) || o.code.toLowerCase().includes(q)
   );
 }
 
@@ -200,9 +318,9 @@ function NotificationMenu({
 /* ---------------- public component ---------------- */
 export interface HeaderActionsProps {
   session: Session;
-  /** Null in the onboarding state (no selected organisation yet). */
-  tenant: Tenant | null;
-  onSwitchTenant: (id: string) => void;
+  /** Active organisation shown in the tenant chip; null while onboarding. */
+  tenant: { id: string; code: string; name: string } | null;
+  onSwitchOrganization: (org: OrganizationSummary) => Promise<void>;
   onSignOut: () => void;
   notifications: AppNotification[];
   unreadCount: number;
@@ -213,45 +331,74 @@ export interface HeaderActionsProps {
 export function HeaderActions({
   session,
   tenant,
-  onSwitchTenant,
+  onSwitchOrganization,
   onSignOut,
   notifications,
   unreadCount,
   onMarkRead,
   onMarkAllRead,
 }: HeaderActionsProps) {
-  // One state for both popovers => opening one always closes the other.
-  const [openMenu, setOpenMenu] = useState<MenuId | null>(null);
+  const [switchOpen, setSwitchOpen] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
 
-  const toggle = useCallback(
-    (id: MenuId) => setOpenMenu((cur) => (cur === id ? null : id)),
-    []
-  );
-  const close = useCallback(
-    (id: MenuId) => setOpenMenu((cur) => (cur === id ? null : cur)),
-    []
-  );
+  const closeNotif = useCallback(() => {
+    setNotifOpen(false);
+  }, []);
 
   return (
     <div className="d-header-actions">
       <NotificationMenu
-        open={openMenu === 'notifications'}
-        onToggle={() => toggle('notifications')}
-        onClose={() => close('notifications')}
+        open={notifOpen}
+        onToggle={() => setNotifOpen((v) => !v)}
+        onClose={() => closeNotif()}
         notifications={notifications}
         unreadCount={unreadCount}
         onMarkRead={onMarkRead}
         onMarkAllRead={onMarkAllRead}
       />
-      <TenantMenu
-        session={session}
-        tenant={tenant}
-        open={openMenu === 'tenant'}
-        onToggle={() => toggle('tenant')}
-        onClose={() => close('tenant')}
-        onSwitch={onSwitchTenant}
-        onSignOut={onSignOut}
-      />
+      <div className="d-tenant">
+        <span
+          className="d-glass d-user"
+          aria-label={
+            tenant
+              ? `Active organisation: ${tenant.code} — ${tenant.name}`
+              : 'No organisation selected'
+          }
+        >
+          <span className="d-avatar" aria-hidden="true">
+            <Building2 aria-hidden="true" />
+          </span>
+          <span className="d-user-text">
+            <strong>
+              {tenant ? `${tenant.code} — ${tenant.name}` : 'No organisation'}
+            </strong>
+            <small>{session.user.name}</small>
+          </span>
+        </span>
+        <button
+          type="button"
+          className="d-glass d-icon d-switch"
+          aria-label="Switch organization"
+          aria-haspopup="dialog"
+          onClick={() => setSwitchOpen(true)}
+        >
+          <Repeat aria-hidden="true" />
+        </button>
+        {switchOpen && (
+          <OrganizationSwitchModal
+            onClose={() => setSwitchOpen(false)}
+            onConfirm={onSwitchOrganization}
+          />
+        )}
+      </div>
+      <button
+        type="button"
+        className="d-glass d-icon"
+        aria-label="Sign out"
+        onClick={onSignOut}
+      >
+        <LogOut aria-hidden="true" />
+      </button>
     </div>
   );
 }

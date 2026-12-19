@@ -1,49 +1,61 @@
-import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { useEffect, Suspense } from 'react';
-import { ROUTES, ROUTE_MAP, HOME_PATH } from './routes';
+import { useAccessRoutes, type NavRoute } from './routes';
 import { ProtectedRoute, RequireAuth } from './ProtectedRoute';
-import {
-  ORGANISATION_PICKER_PATH,
-  useSession,
-} from '../context/SessionContext';
+import { ORGANISATION_PICKER_PATH, useSession } from '../context/SessionContext';
 import { AppLayout } from '../components/layout/AppLayout';
 import { useShellSession } from '../hooks/useShellSession';
 import bannerImage from '../assets/header_banner.webp';
 import LoginPage from '../pages/Login';
 import AccessDenied from '../pages/AccessDenied';
 import { OrganisationPickerScreen } from '../pages/OrganisationPickerScreen';
-import { useLoading } from '../services';
 
-function RouteAnnouncer() {
+function RouteAnnouncer({ routes }: { routes: NavRoute[] }) {
   const location = useLocation();
-  const route = ROUTE_MAP[location.pathname];
+  const route = routes.find((r) => r.path === location.pathname);
   useEffect(() => {
-    document.title = route
-      ? `${route.title} · Payroll Connect`
-      : 'Payroll Connect';
+    document.title = route ? `${route.label} · Payroll Connect` : 'Payroll Connect';
   }, [route, location.pathname]);
   return null;
 }
 
 function PageFallback() {
-  useLoading(true, {
-    message: 'Loading page…',
-    description: 'Preparing the requested page.',
-  });
   return (
-    <span className="sr-only" role="status" aria-live="polite">
-      Loading page…
-    </span>
+    <div className="page-loading" role="status" aria-live="polite">
+      <span className="spinner" aria-hidden="true" />
+      Loading…
+    </div>
   );
 }
 
 function LoadingScreen() {
-  useLoading(true, {
-    message: 'Restoring your session…',
-    description: 'Checking your saved sign-in details.',
-    immediate: true,
-  });
-  return null;
+  return (
+    <div className="flex min-h-screen items-center justify-center bg-slate-50">
+      <span className="spinner" aria-hidden="true" />
+      <span className="sr-only">Loading…</span>
+    </div>
+  );
+}
+
+function AccessErrorScreen({ onRetry }: { onRetry: () => void }) {
+  return (
+    <main className="flex min-h-screen flex-col items-center justify-center gap-4 bg-slate-50 p-6 text-center">
+      <h1 className="text-xl font-semibold text-slate-900">
+        We couldn't load your workspace
+      </h1>
+      <p className="max-w-md text-slate-600">
+        Your role and menus for this organisation could not be loaded. Check
+        your connection and try again.
+      </p>
+      <button
+        type="button"
+        className="rounded-md bg-slate-900 px-4 py-2 font-medium text-white hover:bg-slate-700"
+        onClick={onRetry}
+      >
+        Try again
+      </button>
+    </main>
+  );
 }
 
 /**
@@ -53,10 +65,20 @@ function LoadingScreen() {
  * every path resolves to the organisation picker instead of the shell.
  */
 export default function AppRoutes({ keyPath }: { keyPath: string }) {
-  const { status, organizations, selectedOrganization } = useSession();
+  const {
+    status,
+    organizations,
+    selectedOrganization,
+    access,
+    accessError,
+    retryAccess,
+  } = useSession();
   const shell = useShellSession();
-  const route = ROUTE_MAP[keyPath];
-  const isDashboard = route?.key === 'dashboard';
+  const navigate = useNavigate();
+  const routes = useAccessRoutes();
+  const route = routes.find((r) => r.path === keyPath);
+  const isDashboard =
+    route?.isDashboard === true || keyPath === (access?.landingPath ?? '/dashboard');
 
   if (status === 'loading') return <LoadingScreen />;
 
@@ -76,7 +98,8 @@ export default function AppRoutes({ keyPath }: { keyPath: string }) {
   // several orgs with no ACTIVE default chosen): gate everything behind the
   // picker. Users with zero organisations skip this and onboard on the
   // dashboard instead.
-  const needsPicker = (organizations?.length ?? 0) > 0 && !selectedOrganization;
+  const needsPicker =
+    (organizations?.length ?? 0) > 0 && !selectedOrganization;
 
   if (needsPicker) {
     return (
@@ -86,25 +109,34 @@ export default function AppRoutes({ keyPath }: { keyPath: string }) {
             path={ORGANISATION_PICKER_PATH}
             element={<OrganisationPickerScreen />}
           />
-          <Route
-            path="*"
-            element={<Navigate to={ORGANISATION_PICKER_PATH} replace />}
-          />
+          <Route path="*" element={<Navigate to={ORGANISATION_PICKER_PATH} replace />} />
         </Routes>
       </Suspense>
     );
   }
 
+  // Selected an organisation but the role/menu listing hasn't arrived yet.
+  if (!access) {
+    if (accessError) {
+      return <AccessErrorScreen onRetry={() => void retryAccess()} />;
+    }
+    return <LoadingScreen />;
+  }
+
+  const landingPath =
+    routes.find((r) => r.isDashboard)?.path ?? access.landingPath;
+
   return (
     <AppLayout
+      routes={routes}
       session={shell.session}
       tenant={shell.tenant}
-      onSwitchTenant={(id) => void shell.switchTenant(id)}
-      onSignOut={() => void shell.signOut()}
-      activeNav={route?.key ?? ''}
-      onNavigate={() => {
-        /* Active state is driven by the router's NavLink matching. */
+      onSwitchOrganization={async (org) => {
+        const landing = await shell.switchOrganization(org);
+        navigate(landing, { replace: true });
       }}
+      onSignOut={() => void shell.signOut()}
+      activeNav={keyPath}
       heroImage={isDashboard ? bannerImage : undefined}
       heroContent={
         isDashboard ? (
@@ -116,7 +148,7 @@ export default function AppRoutes({ keyPath }: { keyPath: string }) {
         ) : undefined
       }
     >
-      <RouteAnnouncer />
+      <RouteAnnouncer routes={routes} />
       <Suspense fallback={<PageFallback />}>
         <Routes>
           <Route
@@ -127,11 +159,14 @@ export default function AppRoutes({ keyPath }: { keyPath: string }) {
               </RequireAuth>
             }
           >
-            {ROUTES.map((r) => (
+            {routes.map((r) => (
               <Route key={r.key} path={r.path} element={<r.element />} />
             ))}
           </Route>
-          <Route path="*" element={<Navigate to={HOME_PATH} replace />} />
+          <Route
+            path="*"
+            element={<Navigate to={landingPath} replace />}
+          />
         </Routes>
       </Suspense>
     </AppLayout>

@@ -4,6 +4,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react';
@@ -12,15 +13,16 @@ import {
   setAuthToken,
   setRefreshToken,
 } from '../services/apiClient';
-import { authenticateUser } from '../services/authApi';
+import { authenticateUser } from '../services/authApi';import { getUserAccess } from '../services/accessApi';
+import { loader } from '../services/loader/loaderService';
 import {
   clearUserSession,
   isTokenExpired,
-  loadUserSession,
   persistUserSession,
   type UserSession,
 } from '../services/userSessionStore';
 import type { OrganizationSummary } from '../types/login';
+import type { OrganizationAccess } from '../types/access';
 import { bugReport } from '../services/bugReportService';
 
 export type SessionStatus = 'loading' | 'authenticated' | 'anonymous';
@@ -30,6 +32,11 @@ export interface SessionContextValue {
   user: UserSession['user'] | null;
   organizations: OrganizationSummary[] | null;
   selectedOrganization: OrganizationSummary | null;
+  /** Role-group + menu tree for the selected organisation; null until loaded. */
+  access: OrganizationAccess | null;
+  /** True while the role/menu listing for the current selection is in flight. */
+  accessLoading: boolean;
+  accessError: string | null;
   /** True once the login routing decision has been applied for this session. */
   postLoginResolved: boolean;
   /** Applies the post-login routing decision and persists the session. Returns the target path. */
@@ -37,6 +44,13 @@ export interface SessionContextValue {
     session: UserSession
   ) => Promise<'/dashboard' | '/organisation-picker'>;
   selectOrganization: (org: OrganizationSummary) => Promise<void>;
+  /**
+   * Full switch flow: persist the new org, re-fetch the role/menu listing and
+   * let the app re-bind. Shows the blocking loader; returns the landing path.
+   */
+  switchOrganization: (org: OrganizationSummary) => Promise<string>;
+  /** Re-fetches access for the current selection (e.g. after an error). */
+  retryAccess: () => Promise<void>;
   signOut: () => Promise<void>;
 }
 
@@ -77,26 +91,75 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<UserSession | null>(null);
   const [status, setStatus] = useState<SessionStatus>('loading');
   const [postLoginResolved, setPostLoginResolved] = useState(false);
+  const [access, setAccess] = useState<OrganizationAccess | null>(null);
+  const [accessLoading, setAccessLoading] = useState(false);
+  const [accessError, setAccessError] = useState<string | null>(null);
 
-  useEffect(() => {
-    let live = true;
-    loadUserSession()
-      .then((restored) => {
-        if (!live) return;
-        if (restored) {
-          setSession(restored);
-          setPostLoginResolved(true); // returning session: picker decision already made
-          setStatus('authenticated');
-          void setAuthToken(restored.token.accessToken);
-        } else {
-          setStatus('anonymous');
+  const userId = session?.user.id ?? null;
+  const organizationId = session?.selectedOrganization?.id ?? null;
+
+  // One access fetch at a time; the latest selection wins. Concurrent calls
+  // for the same user+organisation share one in-flight promise.
+  const accessSeq = useRef(0);
+  const inFlight = useRef<Map<string, Promise<OrganizationAccess | null>>>(
+    new Map()
+  );
+
+  const fetchAccess = useCallback(
+    async (
+      forUserId: string,
+      forOrgId: string,
+      opts: { silent?: boolean } = {}
+    ): Promise<OrganizationAccess | null> => {
+      const key = `${forUserId}|${forOrgId}`;
+      const existing = inFlight.current.get(key);
+      if (existing) return existing;
+
+      const run = (async (): Promise<OrganizationAccess | null> => {
+        const seq = ++accessSeq.current;
+        setAccessLoading(true);
+        setAccessError(null);
+        const work = getUserAccess(forUserId, forOrgId);
+        try {
+          const next = await (opts.silent
+            ? work
+            : loader.track(work, {
+                message: 'Setting up your workspace',
+                description: 'Loading your role, permissions and menus…',
+              }));
+          if (seq !== accessSeq.current) return null; // superseded by a newer selection
+          setAccess(next);
+          return next;
+        } catch (error) {
+          if (seq !== accessSeq.current) return null;
+          setAccess(null);
+          setAccessError(
+            error instanceof Error
+              ? error.message
+              : 'Could not load your role and menus.'
+          );
+          return null;
+        } finally {
+          inFlight.current.delete(key);
+          if (seq === accessSeq.current) setAccessLoading(false);
         }
-      })
-      .catch(() => live && setStatus('anonymous'));
-    return () => {
-      live = false;
-    };
-  }, []);
+      })();
+      inFlight.current.set(key, run);
+      return run;
+    },
+    []
+  );
+
+  // Re-run access resolution whenever the active user+organisation changes.
+  useEffect(() => {
+    if (!userId || !organizationId) {
+      setAccess(null);
+      setAccessError(null);
+      setAccessLoading(false);
+      return;
+    }
+    void fetchAccess(userId, organizationId);
+  }, [userId, organizationId, fetchAccess]);
 
   useEffect(() => {
     setSessionContext({
@@ -135,6 +198,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setSession(stored);
     setStatus('authenticated');
     setPostLoginResolved(true);
+    // The role/menu listing is fetched by the selection effect above; login
+    // routing does not depend on it.
     return resolvePostLoginPath(next.organizations, selected);
   }, []);
 
@@ -149,6 +214,44 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
+  const switchOrganization = useCallback(
+    async (org: OrganizationSummary): Promise<string> => {
+      if (org.status !== 'ACTIVE')
+        throw new Error('Only an ACTIVE organisation can be selected');
+      if (!userId) throw new Error('No signed-in user');
+      return loader.track(
+        async () => {
+          setSession((current) => {
+            if (!current) return current;
+            const next = {
+              ...current,
+              selectedOrganization: org,
+              organizations:
+                current.organizations?.map((o) =>
+                  o.id === org.id ? org : o
+                ) ?? [org],
+            };
+            void persistUserSession(next);
+            return next;
+          });
+          // The selection effect fires for the same key and joins this fetch.
+          const next = await fetchAccess(userId, org.id, { silent: true });
+          return next?.landingPath ?? '/dashboard';
+        },
+        {
+          message: 'Switching organisation',
+          description: `Moving to ${org.name}…`,
+          immediate: true,
+        }
+      );
+    },
+    [userId, fetchAccess]
+  );
+
+  const retryAccess = useCallback(async () => {
+    if (userId && organizationId) await fetchAccess(userId, organizationId);
+  }, [userId, organizationId, fetchAccess]);
+
   const signOut = useCallback(async () => {
     await clearUserSession();
     await setAuthToken(null);
@@ -156,6 +259,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setSession(null);
     setStatus('anonymous');
     setPostLoginResolved(false);
+    loader.reset();
   }, []);
 
   const value = useMemo<SessionContextValue>(
@@ -164,17 +268,27 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       user: session?.user ?? null,
       organizations: session?.organizations ?? null,
       selectedOrganization: session?.selectedOrganization ?? null,
+      access,
+      accessLoading,
+      accessError,
       postLoginResolved,
       completeLogin,
       selectOrganization,
+      switchOrganization,
+      retryAccess,
       signOut,
     }),
     [
       status,
       session,
+      access,
+      accessLoading,
+      accessError,
       postLoginResolved,
       completeLogin,
       selectOrganization,
+      switchOrganization,
+      retryAccess,
       signOut,
     ]
   );
@@ -196,7 +310,6 @@ export async function signInWithCredentials(
   password: string
 ): Promise<UserSession> {
   const response = await authenticateUser(email, password);
-  console.log(response);
   return {
     user: response.user,
     organizations: response.organizations,

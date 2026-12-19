@@ -1,23 +1,30 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Menu } from 'lucide-react';
-import type { Session, Tenant } from '../../types/session';
-import { ROUTES } from '../../routing/routes';
+import type { Session } from '../../types/session';
+import type { NavRoute } from '../../routing/routes';
+import type { HeaderActionsProps } from './HeaderActions';
 import { MOCK_NOTIFICATIONS } from '../../data/notifications';
 import { useNotifications } from '../../hooks/useNotifications';
 import { Sidebar } from './Sidebar';
 import { HeaderActions } from './HeaderActions';
 import '../../styles/app.css';
 import '../../styles/dashboard.css';
+import '../../styles/roleMenu.css'; // modal/badge styles for the org switcher
 import '../../styles/shell.css'; // must load after dashboard.css
 
 export interface AppLayoutProps {
   session: Session;
   /** Null in the onboarding state (no selected organisation yet). */
-  tenant: Tenant | null;
-  onSwitchTenant: (id: string) => void;
+  tenant: { id: string; code: string; name: string } | null;
+  /** Runs the full switch flow (persist, role/menu re-fetch, loader). */
+  onSwitchOrganization: (
+    org: Parameters<HeaderActionsProps['onSwitchOrganization']>[0]
+  ) => Promise<void>;
   onSignOut: () => void;
+  /** Route table resolved from the user's role/menu listing. */
+  routes: NavRoute[];
+  /** Active route path (not key) so dynamic menus match by path. */
   activeNav: string;
-  onNavigate: (id: string) => void;
   /**
    * Decorative banner. Pass it ONLY from the Dashboard; when omitted the
    * header renders as a plain top bar (no image, normal flow).
@@ -33,10 +40,10 @@ export interface AppLayoutProps {
 export function AppLayout({
   session,
   tenant,
-  onSwitchTenant,
+  routes,
+  onSwitchOrganization,
   onSignOut,
   activeNav,
-  onNavigate,
   heroImage,
   heroContent,
   busy,
@@ -55,9 +62,8 @@ export function AppLayout({
   }, []);
 
   const hasHero = Boolean(heroImage);
-  const route = ROUTES.find((r) => r.key === activeNav);
-  const pageTitle = route?.title;
-  const pageSubtitle = route?.subtitle;
+  const route = routes.find((r) => r.path === activeNav);
+  const pageTitle = route?.label;
 
   return (
     <div className="dash">
@@ -65,7 +71,9 @@ export function AppLayout({
         open={navOpen}
         onClose={closeNav}
         active={activeNav}
-        onSelect={onNavigate}
+        onSelect={() => {
+          /* Active state is driven by the router's NavLink matching. */
+        }}
         unreadCount={unreadCount}
       />
       <div className="d-main">
@@ -87,13 +95,14 @@ export function AppLayout({
             {!hasHero && pageTitle ? (
               <div className="d-page-title">
                 <h1 className="a-title">{pageTitle}</h1>
-                {pageSubtitle ? <p className="a-sub">{pageSubtitle}</p> : null}
               </div>
             ) : null}
             <HeaderActions
               session={session}
               tenant={tenant}
-              onSwitchTenant={onSwitchTenant}
+              onSwitchOrganization={async (org) => {
+                await onSwitchOrganization(org);
+              }}
               onSignOut={onSignOut}
               notifications={notifications}
               unreadCount={unreadCount}

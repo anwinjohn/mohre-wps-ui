@@ -1,5 +1,7 @@
 export type Tenant = {
   id: string;
+  /** Organisation code, shown in the header chip (e.g. `ARE-0124`). */
+  code: string;
   name: string;
   role: string;
 };

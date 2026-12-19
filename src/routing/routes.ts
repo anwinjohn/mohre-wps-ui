@@ -1,198 +1,101 @@
-import type { LucideIcon } from 'lucide-react';
-import {
-  LayoutDashboard,
-  Users,
-  ShieldCheck,
-  Landmark,
-  BarChart3,
-  Bell,
-  Settings,
-  LifeBuoy,
-  Bug,
-  KeyRound,
-  ListTree,
-} from 'lucide-react';
+import { useMemo } from 'react';
 import { lazy, type ComponentType, type LazyExoticComponent } from 'react';
-import type { Role } from '../types/session';
+import type { AccessMenuNode } from '../types/access';
+import { useSession } from '../context/SessionContext';
 
-export type PageKey =
-  | 'dashboard'
-  | 'employees'
-  | 'wps'
-  | 'mohre'
-  | 'reports'
-  | 'notifications'
-  | 'settings'
-  | 'help'
-  | 'bugMonitoring'
-  | 'menuManagement'
-  | 'roleManagement'
-  | 'notificationBuilder';
+/** Landing path for a signed-in user whose menus have no dashboard entry. */
+export const HOME_PATH = '/dashboard';
 
-export interface AppRoute {
+export type PageKey = string;
+
+export interface NavRoute {
+  /** Stable id used for active-state matching (the API's menu id). */
   key: PageKey;
   path: string;
   label: string;
-  icon: LucideIcon;
-  access: 'all' | Role[];
-  group: 'services' | 'insights' | 'account';
-  badge?: number;
-  title: string;
-  /** Shown as the subtitle inside the shell's top bar. */
-  subtitle?: string;
+  group: string;
+  isDashboard: boolean;
   element: LazyExoticComponent<ComponentType>;
 }
 
-const ModulePlaceholder = lazy(() => import('../pages/ModulePlaceholder'));
+/* Page modules that exist in the bundle. Menus returned by the access API
+   resolve to one of these; unknown paths fall back to the placeholder. */
+const PAGE_MODULES: Record<string, LazyExoticComponent<ComponentType>> = {
+  '/dashboard': lazy(() => import('../pages/Dashboard')),
+  '/notifications': lazy(() => import('../pages/Notifications')),
+  '/help': lazy(() => import('../pages/Help')),
+  '/settings/roles': lazy(() => import('../pages/RoleManagement')),
+  '/settings/menus': lazy(() => import('../pages/MenuManagement')),
+  '/settings/notification-templates': lazy(() =>
+    import('../pages/NotificationBuilder')
+  ),
+  '/admin/logs': lazy(() => import('../admin/AdminApp')),
+};
 
-/** Single source for menu links, route rendering, access checks and audit labels. */
-export const ROUTES: AppRoute[] = [
-  {
-    key: 'dashboard',
-    path: '/dashboard',
-    label: 'Dashboard',
-    icon: LayoutDashboard,
-    access: 'all',
-    group: 'insights',
-    title: 'Dashboard',
-    element: lazy(() => import('../pages/Dashboard')),
-  },
-  {
-    key: 'employees',
-    path: '/employees',
-    label: 'Employees',
-    icon: Users,
-    access: 'all',
-    group: 'services',
-    title: 'Employees',
-    subtitle: 'Manage your workforce records and wage details.',
-    element: ModulePlaceholder,
-  },
-  {
-    key: 'wps',
-    path: '/wps',
-    label: 'WPS Services',
-    icon: ShieldCheck,
-    access: 'all',
-    group: 'services',
-    title: 'WPS Services',
-    subtitle: 'Run employer WPS status checks and salary file validations.',
-    element: ModulePlaceholder,
-  },
-  {
-    key: 'mohre',
-    path: '/mohre',
-    label: 'MOHRE Services',
-    icon: Landmark,
-    access: 'all',
-    group: 'services',
-    title: 'MOHRE Services',
-    subtitle: 'Access establishment and workforce services from MOHRE.',
-    element: ModulePlaceholder,
-  },
-  {
-    key: 'reports',
-    path: '/reports',
-    label: 'Reports & Analytics',
-    icon: BarChart3,
-    access: 'all',
-    group: 'insights',
-    title: 'Reports & Analytics',
-    subtitle: 'Insights on payroll runs, compliance and workforce trends.',
-    element: ModulePlaceholder,
-  },
-  {
-    key: 'notifications',
-    path: '/notifications',
-    label: 'Notifications',
-    icon: Bell,
-    access: 'all',
-    group: 'insights',
-    badge: 3,
-    title: 'Notifications',
-    subtitle: 'Recent activity across your organisation.',
-    element: lazy(() => import('../pages/Notifications')),
-  },
-  {
-    key: 'settings',
-    path: '/settings',
-    label: 'Settings',
-    icon: Settings,
-    access: 'all',
-    group: 'account',
-    title: 'Settings',
-    subtitle: 'Organisation profile, preferences and administration.',
-    element: ModulePlaceholder,
-  },
-  {
-    key: 'help',
-    path: '/help',
-    label: 'Help & Support',
-    icon: LifeBuoy,
-    access: 'all',
-    group: 'account',
-    title: 'Help & Support',
-    subtitle: 'Guides and contact channels for the Payroll Connect portal.',
-    element: lazy(() => import('../pages/Help')),
-  },
-  {
-    key: 'bugMonitoring',
-    path: '/admin/logs',
-    label: 'Bug Report Monitoring',
-    icon: Bug,
-    access: 'all',
-    group: 'account',
-    title: 'Bug Report Monitoring',
-    subtitle: 'Live feed of reported issues and API failures.',
-    element: lazy(() => import('../admin/AdminApp')),
-  },
-  {
-    key: 'roleManagement',
-    path: '/settings/roles',
-    label: 'Roles & Permissions',
-    icon: KeyRound,
-    access: 'all',
-    group: 'account',
-    title: 'Roles & Permissions',
-    subtitle:
-      'Create roles and decide which menus and actions each one can use.',
-    element: lazy(() => import('../pages/RoleManagement')),
-  },
-  {
-    key: 'menuManagement',
-    path: '/settings/menus',
-    label: 'Menu Management',
-    icon: ListTree,
-    access: 'all',
-    group: 'account',
-    title: 'Menu Management',
-    subtitle:
-      'Build the navigation tree, set its order and control who can see each menu.',
-    element: lazy(() => import('../pages/MenuManagement')),
-  },
-  {
-    key: 'notificationBuilder',
-    path: '/settings/notification-templates',
-    label: 'Notification Builder',
-    icon: ListTree,
-    access: 'all',
-    group: 'account',
-    title: 'Notification templates',
-    subtitle:
-      'Create and manage email and SMS templates for this organisation.',
-    element: lazy(() => import('../pages/NotificationBuilder')),
-  },
-];
+const FALLBACK_PAGE = lazy(() => import('../pages/ModulePlaceholder'));
 
-export const ROUTE_MAP: Record<string, AppRoute> = Object.fromEntries(
-  ROUTES.map((route) => [route.path, route])
-);
-
-export function routeAllows(route: AppRoute, role: Role | undefined): boolean {
-  return (
-    route.access === 'all' ||
-    (role !== undefined && route.access.includes(role))
-  );
+function elementFor(path: string): LazyExoticComponent<ComponentType> {
+  return PAGE_MODULES[path] ?? FALLBACK_PAGE;
 }
 
-export const HOME_PATH = '/dashboard';
+function toRoute(node: AccessMenuNode): NavRoute {
+  return {
+    key: node.id,
+    path: node.path,
+    label: node.label,
+    group: node.group,
+    isDashboard: node.isDashboard,
+    element: elementFor(node.path),
+  };
+}
+
+/** Flattens the access tree into renderable routes, in sidebar order. */
+export function flattenAccessRoutes(menus: AccessMenuNode[]): NavRoute[] {
+  const routes: NavRoute[] = [];
+  const walk = (nodes: AccessMenuNode[]) => {
+    for (const node of nodes) {
+      routes.push(toRoute(node));
+      walk(node.children);
+    }
+  };
+  walk(menus);
+  return routes;
+}
+
+/**
+ * Hook: the live route table for the signed-in role. Empty until the access
+ * API has returned; consumers render a loading state in the meantime.
+ */
+export function useAccessRoutes(): NavRoute[] {
+  const { access } = useSession();
+  return useMemo(() => flattenAccessRoutes(access?.menus ?? []), [access]);
+}
+
+/** Stable label lookup for the route announcer / header title. */
+export function routeTitle(routes: NavRoute[], path: string): string | undefined {
+  return routes.find((r) => r.path === path)?.label;
+}
+
+/**
+ * Label for a path known statically (pages that exist in the bundle), used
+ * where the dynamic menu tree is unavailable — e.g. the access-denied page
+ * rendered outside the authenticated shell.
+ */
+const STATIC_LABELS: Record<string, string> = {
+  '/dashboard': 'Dashboard',
+  '/notifications': 'Notifications',
+  '/help': 'Help & Support',
+  '/settings/roles': 'Role Management',
+  '/settings/menus': 'Menu Management',
+  '/settings/notification-templates': 'Notification Templates',
+  '/admin/logs': 'Audit Logs',
+};
+
+export function staticRouteLabel(path: string): string | undefined {
+  return STATIC_LABELS[path];
+}
+
+/** Stable page key for a bundled path, used for audit logging. */
+export function staticRouteKey(path: string): string | undefined {
+  return STATIC_LABELS[path] ? path : undefined;
+}
