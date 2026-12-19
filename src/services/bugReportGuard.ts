@@ -1,3 +1,9 @@
+import {
+  secureLocalStorageGet,
+  secureLocalStorageRemove,
+  secureLocalStorageSet,
+} from './secureStorage.ts';
+
 export const BUG_REPORT_LIMITS = {
   duplicateCooldownMs: 5 * 60 * 1000,
   rateWindowMs: 60 * 1000,
@@ -12,9 +18,9 @@ const LOCK_KEY = `${STATE_KEY}:lock`;
 const LOCK_LEASE_MS = 2 * 60 * 1000;
 
 export interface StorageLike {
-  getItem(key: string): string | null;
-  setItem(key: string, value: string): void;
-  removeItem(key: string): void;
+  getItem(key: string): Promise<string | null>;
+  setItem(key: string, value: string): Promise<void>;
+  removeItem(key: string): Promise<void>;
 }
 
 interface GuardState {
@@ -25,14 +31,19 @@ interface GuardState {
   circuitUntil: number;
 }
 
-export type GuardBlockReason = 'in-flight' | 'duplicate' | 'rate' | 'session' | 'circuit';
+export type GuardBlockReason =
+  | 'in-flight'
+  | 'duplicate'
+  | 'rate'
+  | 'session'
+  | 'circuit';
 
 export interface GuardReservation {
   allowed: boolean;
   reason?: GuardBlockReason;
   retryAfterMs?: number;
-  release(): void;
-  tripCircuit(status: number, now?: number): void;
+  release(): Promise<void>;
+  tripCircuit(status: number, now?: number): Promise<void>;
 }
 
 const EMPTY_STATE = (): GuardState => ({
@@ -43,13 +54,11 @@ const EMPTY_STATE = (): GuardState => ({
   circuitUntil: 0,
 });
 
-function safeStorage(): StorageLike | null {
-  try {
-    return typeof localStorage === 'undefined' ? null : localStorage;
-  } catch {
-    return null;
-  }
-}
+const encryptedStorage: StorageLike = {
+  getItem: secureLocalStorageGet,
+  setItem: secureLocalStorageSet,
+  removeItem: async (key) => secureLocalStorageRemove(key),
+};
 
 function parseState(raw: string | null): GuardState {
   if (!raw) return EMPTY_STATE();
@@ -86,19 +95,22 @@ export class BugReportGuard {
   private memoryState = EMPTY_STATE();
   private inFlight = false;
 
-  constructor(storage: StorageLike | null = safeStorage()) {
+  constructor(storage: StorageLike | null = encryptedStorage) {
     this.storage = storage;
   }
 
-  reserve(fingerprint: string | null, now = Date.now()): GuardReservation {
+  async reserve(
+    fingerprint: string | null,
+    now = Date.now()
+  ): Promise<GuardReservation> {
     if (this.inFlight) return this.blocked('in-flight');
-    const lease = this.acquireLease(now);
+    const lease = await this.acquireLease(now);
     if (this.storage && !lease) return this.blocked('in-flight');
 
-    const state = this.normalizeState(this.readState(), now);
+    const state = this.normalizeState(await this.readState(), now);
     if (state.circuitUntil > now) {
-      this.writeState(state);
-      this.releaseLease(lease);
+      await this.writeState(state);
+      await this.releaseLease(lease);
       return this.blocked('circuit', state.circuitUntil - now);
     }
     const lastFingerprintTime = fingerprint
@@ -109,23 +121,22 @@ export class BugReportGuard {
       lastFingerprintTime !== undefined &&
       now - lastFingerprintTime < BUG_REPORT_LIMITS.duplicateCooldownMs
     ) {
-      this.writeState(state);
-      this.releaseLease(lease);
+      await this.writeState(state);
+      await this.releaseLease(lease);
       return this.blocked(
         'duplicate',
         BUG_REPORT_LIMITS.duplicateCooldownMs - (now - lastFingerprintTime)
       );
     }
     if (state.recent.length >= BUG_REPORT_LIMITS.maxPerMinute) {
-      const retryAfter =
-        state.recent[0] + BUG_REPORT_LIMITS.rateWindowMs - now;
-      this.writeState(state);
-      this.releaseLease(lease);
+      const retryAfter = state.recent[0] + BUG_REPORT_LIMITS.rateWindowMs - now;
+      await this.writeState(state);
+      await this.releaseLease(lease);
       return this.blocked('rate', Math.max(1, retryAfter));
     }
     if (state.sessionCount >= BUG_REPORT_LIMITS.maxPerSession) {
-      this.writeState(state);
-      this.releaseLease(lease);
+      await this.writeState(state);
+      await this.releaseLease(lease);
       return this.blocked(
         'session',
         Math.max(
@@ -138,62 +149,66 @@ export class BugReportGuard {
     state.recent.push(now);
     state.sessionCount += 1;
     if (fingerprint) state.fingerprints[fingerprint] = now;
-    this.writeState(state);
+    await this.writeState(state);
     this.inFlight = true;
     let released = false;
     return {
       allowed: true,
-      release: () => {
+      release: async () => {
         if (released) return;
         released = true;
         this.inFlight = false;
-        this.releaseLease(lease);
+        await this.releaseLease(lease);
       },
-      tripCircuit: (status, at = Date.now()) => {
+      tripCircuit: async (status, at = Date.now()) => {
         if (status !== 403 && status !== 429 && status < 500) return;
-        const latest = this.readState();
+        const latest = await this.readState();
         latest.circuitUntil = Math.max(
           latest.circuitUntil,
           at + BUG_REPORT_LIMITS.circuitOpenMs
         );
-        this.writeState(latest);
+        await this.writeState(latest);
       },
     };
   }
 
-  reset(now = Date.now()): void {
+  async reset(now = Date.now()): Promise<void> {
     this.memoryState = { ...EMPTY_STATE(), sessionStartedAt: now };
     try {
-      this.storage?.removeItem(STATE_KEY);
+      await this.storage?.removeItem(STATE_KEY);
+      await this.storage?.removeItem(LOCK_KEY);
     } catch {
       // Keep the in-memory guard available when storage is disabled.
     }
   }
 
-  private blocked(reason: GuardBlockReason, retryAfterMs?: number): GuardReservation {
+  private blocked(
+    reason: GuardBlockReason,
+    retryAfterMs?: number
+  ): GuardReservation {
     return {
       allowed: false,
       reason,
       retryAfterMs,
-      release() {},
-      tripCircuit() {},
+      async release() {},
+      async tripCircuit() {},
     };
   }
 
-  private acquireLease(now: number): string | null {
+  private async acquireLease(now: number): Promise<string | null> {
     if (!this.storage) return 'memory';
     try {
-      const current = this.storage.getItem(LOCK_KEY);
+      const current = await this.storage.getItem(LOCK_KEY);
       if (current) {
         const lease = JSON.parse(current) as { token?: string; until?: number };
         if (typeof lease.until === 'number' && lease.until > now) return null;
       }
       const token = makeToken();
-      this.storage.setItem(
+      await this.storage.setItem(
         LOCK_KEY,
         JSON.stringify({ token, until: now + LOCK_LEASE_MS })
       );
-      const confirmed = JSON.parse(this.storage.getItem(LOCK_KEY) ?? '{}') as {
+      const confirmed = JSON.parse((await this.storage.getItem(LOCK_KEY)) ?? '{}') as {
         token?: string;
       };
       return confirmed.token === token ? token : null;
@@ -202,31 +217,32 @@ export class BugReportGuard {
     }
   }
 
-  private releaseLease(token: string | null): void {
+  private async releaseLease(token: string | null): Promise<void> {
     if (!token || token === 'memory') return;
     try {
-      const lease = JSON.parse(this.storage?.getItem(LOCK_KEY) ?? '{}') as {
+      const lease = JSON.parse((await this.storage?.getItem(LOCK_KEY)) ?? '{}') as {
         token?: string;
       };
-      if (lease.token === token) this.storage?.removeItem(LOCK_KEY);
+      if (lease.token === token) await this.storage?.removeItem(LOCK_KEY);
     } catch {
       // The lease expires automatically if storage becomes unavailable.
     }
   }
 
-  private readState(): GuardState {
+  private async readState(): Promise<GuardState> {
     if (!this.storage) return { ...this.memoryState };
     try {
-      return parseState(this.storage.getItem(STATE_KEY));
+      const raw = await this.storage.getItem(STATE_KEY);
+      return parseState(raw);
     } catch {
       return { ...this.memoryState };
     }
   }
 
-  private writeState(state: GuardState): void {
+  private async writeState(state: GuardState): Promise<void> {
     this.memoryState = state;
     try {
-      this.storage?.setItem(STATE_KEY, JSON.stringify(state));
+      await this.storage?.setItem(STATE_KEY, JSON.stringify(state));
     } catch {
       // Enforce per-instance limits even when persistent storage is blocked.
     }
@@ -293,7 +309,8 @@ export function isBugReportFailure(
   const source = exchange?.source?.toLowerCase() ?? '';
   if (/bug[-_ ]?report|bugreportservice|report[-_ ]?transport/.test(source))
     return true;
-  const stack = error instanceof Error ? error.stack?.toLowerCase() ?? '' : '';
+  const stack =
+    error instanceof Error ? (error.stack?.toLowerCase() ?? '') : '';
   if (/bugreportservice|httptransport/.test(stack)) return true;
 
   if (exchange?.url) {
@@ -301,12 +318,19 @@ export function isBugReportFailure(
       const url = new URL(exchange.url, globalThis.location?.href);
       if (/(?:^|\/)bug-reports?(?:\/|$)/i.test(url.pathname)) return true;
       if (configuredEndpoint) {
-        const configured = new URL(configuredEndpoint, globalThis.location?.href);
-        if (configured.origin === url.origin && configured.pathname === url.pathname)
+        const configured = new URL(
+          configuredEndpoint,
+          globalThis.location?.href
+        );
+        if (
+          configured.origin === url.origin &&
+          configured.pathname === url.pathname
+        )
           return true;
       }
     } catch {
-      if (configuredEndpoint && exchange.url === configuredEndpoint) return true;
+      if (configuredEndpoint && exchange.url === configuredEndpoint)
+        return true;
     }
   }
   return false;

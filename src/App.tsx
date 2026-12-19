@@ -3,6 +3,7 @@ import { BrowserRouter, useLocation } from 'react-router-dom';
 import { SessionProvider } from './context/SessionContext';
 import { RbacProvider } from './context/RbacContext';
 import AppRoutes from './routing/AppRoutes';
+import { useLoading } from './services';
 import {
   initializeClientAuthentication,
   retryClientAuthentication,
@@ -13,6 +14,11 @@ type ClientAuthStatus = 'pending' | 'ready' | 'failed';
 function RoutedApp() {
   const location = useLocation();
   const [authStatus, setAuthStatus] = useState<ClientAuthStatus>('pending');
+  useLoading(authStatus === 'pending', {
+    message: 'Connecting securely…',
+    description: 'Verifying this application with the server.',
+    immediate: true,
+  });
 
   useEffect(() => {
     let active = true;

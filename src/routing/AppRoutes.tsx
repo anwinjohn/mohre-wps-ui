@@ -2,13 +2,17 @@ import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { useEffect, Suspense } from 'react';
 import { ROUTES, ROUTE_MAP, HOME_PATH } from './routes';
 import { ProtectedRoute, RequireAuth } from './ProtectedRoute';
-import { ORGANISATION_PICKER_PATH, useSession } from '../context/SessionContext';
+import {
+  ORGANISATION_PICKER_PATH,
+  useSession,
+} from '../context/SessionContext';
 import { AppLayout } from '../components/layout/AppLayout';
 import { useShellSession } from '../hooks/useShellSession';
 import bannerImage from '../assets/header_banner.webp';
 import LoginPage from '../pages/Login';
 import AccessDenied from '../pages/AccessDenied';
 import { OrganisationPickerScreen } from '../pages/OrganisationPickerScreen';
+import { useLoading } from '../services';
 
 function RouteAnnouncer() {
   const location = useLocation();
@@ -22,21 +26,24 @@ function RouteAnnouncer() {
 }
 
 function PageFallback() {
+  useLoading(true, {
+    message: 'Loading page…',
+    description: 'Preparing the requested page.',
+  });
   return (
-    <div className="page-loading" role="status" aria-live="polite">
-      <span className="spinner" aria-hidden="true" />
-      Loading…
-    </div>
+    <span className="sr-only" role="status" aria-live="polite">
+      Loading page…
+    </span>
   );
 }
 
 function LoadingScreen() {
-  return (
-    <div className="flex min-h-screen items-center justify-center bg-slate-50">
-      <span className="spinner" aria-hidden="true" />
-      <span className="sr-only">Loading…</span>
-    </div>
-  );
+  useLoading(true, {
+    message: 'Restoring your session…',
+    description: 'Checking your saved sign-in details.',
+    immediate: true,
+  });
+  return null;
 }
 
 /**
@@ -69,8 +76,7 @@ export default function AppRoutes({ keyPath }: { keyPath: string }) {
   // several orgs with no ACTIVE default chosen): gate everything behind the
   // picker. Users with zero organisations skip this and onboard on the
   // dashboard instead.
-  const needsPicker =
-    (organizations?.length ?? 0) > 0 && !selectedOrganization;
+  const needsPicker = (organizations?.length ?? 0) > 0 && !selectedOrganization;
 
   if (needsPicker) {
     return (
@@ -80,7 +86,10 @@ export default function AppRoutes({ keyPath }: { keyPath: string }) {
             path={ORGANISATION_PICKER_PATH}
             element={<OrganisationPickerScreen />}
           />
-          <Route path="*" element={<Navigate to={ORGANISATION_PICKER_PATH} replace />} />
+          <Route
+            path="*"
+            element={<Navigate to={ORGANISATION_PICKER_PATH} replace />}
+          />
         </Routes>
       </Suspense>
     );

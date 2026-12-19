@@ -524,11 +524,7 @@ function OnboardingBanner() {
         organisation onboarding request to unlock payroll, WPS and MOHRE
         services.
       </p>
-      <button
-        type="button"
-        className="d-learn"
-        style={{ marginTop: 14 }}
-      >
+      <button type="button" className="d-learn" style={{ marginTop: 14 }}>
         Start onboarding <ArrowRight aria-hidden="true" />
       </button>
     </section>

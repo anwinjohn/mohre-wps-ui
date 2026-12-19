@@ -11,13 +11,13 @@ import { RetryCircuit, retryTransient } from '../src/services/requestResilience.
 
 class MemoryStorage implements StorageLike {
   private values = new Map<string, string>();
-  getItem(key: string) {
+  async getItem(key: string) {
     return this.values.get(key) ?? null;
   }
-  setItem(key: string, value: string) {
+  async setItem(key: string, value: string) {
     this.values.set(key, value);
   }
-  removeItem(key: string) {
+  async removeItem(key: string) {
     this.values.delete(key);
   }
 }
@@ -129,65 +129,64 @@ test('bug-report endpoint and service failures are excluded from automatic repor
   assert.equal(isBugReportFailure(new Error('ordinary app error')), false);
 });
 
-test('cross-instance fingerprint cooldown blocks duplicate exception reports', () => {
+test('cross-instance fingerprint cooldown blocks duplicate exception reports', async () => {
   const storage = new MemoryStorage();
   const firstGuard = new BugReportGuard(storage);
   const secondGuard = new BugReportGuard(storage);
-  const first = firstGuard.reserve('fingerprint-1', 10_000);
+  const first = await firstGuard.reserve('fingerprint-1', 10_000);
   assert.equal(first.allowed, true);
-  first.release();
-  const duplicate = secondGuard.reserve('fingerprint-1', 10_001);
+  await first.release();
+  const duplicate = await secondGuard.reserve('fingerprint-1', 10_001);
   assert.equal(duplicate.allowed, false);
   assert.equal(duplicate.reason, 'duplicate');
 });
 
-test('an active report reservation blocks re-entrant submissions until released', () => {
+test('an active report reservation blocks re-entrant submissions until released', async () => {
   const guard = new BugReportGuard(new MemoryStorage());
-  const first = guard.reserve('fingerprint-a', 50_000);
+  const first = await guard.reserve('fingerprint-a', 50_000);
   assert.equal(first.allowed, true);
-  const reentrant = guard.reserve('fingerprint-b', 50_001);
+  const reentrant = await guard.reserve('fingerprint-b', 50_001);
   assert.equal(reentrant.allowed, false);
   assert.equal(reentrant.reason, 'in-flight');
-  first.release();
-  const next = guard.reserve('fingerprint-b', 50_002);
+  await first.release();
+  const next = await guard.reserve('fingerprint-b', 50_002);
   assert.equal(next.allowed, true);
-  next.release();
+  await next.release();
 });
 
-test('sliding window allows no more than five reports per minute', () => {
+test('sliding window allows no more than five reports per minute', async () => {
   const guard = new BugReportGuard(new MemoryStorage());
   for (let index = 0; index < BUG_REPORT_LIMITS.maxPerMinute; index += 1) {
-    const reservation = guard.reserve(null, 100_000 + index);
+    const reservation = await guard.reserve(null, 100_000 + index);
     assert.equal(reservation.allowed, true);
-    reservation.release();
+    await reservation.release();
   }
-  const blocked = guard.reserve(null, 100_010);
+  const blocked = await guard.reserve(null, 100_010);
   assert.equal(blocked.allowed, false);
   assert.equal(blocked.reason, 'rate');
 });
 
-test('session report cap and 403/429/5xx circuit breaker are enforced', () => {
+test('session report cap and 403/429/5xx circuit breaker are enforced', async () => {
   const storage = new MemoryStorage();
   const guard = new BugReportGuard(storage);
   let now = 1_000_000;
   for (let index = 0; index < BUG_REPORT_LIMITS.maxPerSession; index += 1) {
-    const reservation = guard.reserve(null, now);
+    const reservation = await guard.reserve(null, now);
     assert.equal(reservation.allowed, true);
-    reservation.release();
+    await reservation.release();
     now += BUG_REPORT_LIMITS.rateWindowMs + 1;
   }
-  const sessionBlocked = guard.reserve(null, now);
+  const sessionBlocked = await guard.reserve(null, now);
   assert.equal(sessionBlocked.allowed, false);
   assert.equal(sessionBlocked.reason, 'session');
 
-  guard.reset(now);
   for (const status of [403, 429, 500, 503]) {
-    guard.reset(now);
-    const reservation = guard.reserve(null, now);
+    await guard.reset(now);
+    const reservation = await guard.reserve(null, now);
     assert.equal(reservation.allowed, true);
-    reservation.tripCircuit(status, now);
-    reservation.release();
-    const circuitBlocked = guard.reserve(null, now + 1);
+    await reservation.tripCircuit(status, now);
+    await reservation.release();
+    const circuitBlocked = await guard.reserve(null, now + 1);
     assert.equal(circuitBlocked.allowed, false);
     assert.equal(circuitBlocked.reason, 'circuit');
     assert.equal(circuitBlocked.retryAfterMs, BUG_REPORT_LIMITS.circuitOpenMs - 1);

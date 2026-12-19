@@ -5,6 +5,11 @@
   --edge: rgba(255, 255, 255, 0.75);
   --shadow: 0 8px 30px rgba(18, 63, 97, 0.08);
   --blur: blur(22px) saturate(160%);
+  --deep: #264b56;
+  --blue: #367588;
+  --aqua: #18a7b5;
+  --cyan: #00cccc;
+  --mint: #81d8d0;
   --link: #007f93;
   --ok: #15915f;
   --warn: #b86e00;
@@ -1031,14 +1036,14 @@
   gap: 8px;
   padding: 9px 20px;
   border-radius: 999px;
-  border: 1.5px solid rgba(255, 255, 255, 0.85);
-  background: rgba(255, 255, 255, 0.08);
+  border: 1.5px solid var(--deep);
+  background: linear-gradient(100deg, #1d3d47, #007f93);
   color: #fff;
   font-size: 14px;
   font-weight: 600;
 }
 .d-learn:hover {
-  background: rgba(255, 255, 255, 0.18);
+  background: var(--blue);
 }
 .d-learn:focus-visible {
   outline: 3px solid #fff;

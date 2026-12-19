@@ -405,7 +405,7 @@ export function createBugReportService(initial: Partial<BugReportConfig> = {}) {
         reportedExceptionObjects.add(error);
       }
       const details = getExceptionDetails(error);
-      const reservation = reportGuard.reserve(
+      const reservation = await reportGuard.reserve(
         createExceptionFingerprint({
           name: details.name,
           message: exceptionMessage(error),
@@ -458,10 +458,10 @@ export function createBugReportService(initial: Partial<BugReportConfig> = {}) {
       } catch (reportError) {
         // Background reporting must never replace the original API exception.
         const status = getReportFailureStatus(reportError);
-        if (status !== null) reservation.tripCircuit(status);
+        if (status !== null) await reservation.tripCircuit(status);
       } finally {
         reportingInFlight = false;
-        reservation.release();
+        await reservation.release();
       }
     },
 
@@ -483,7 +483,7 @@ export function createBugReportService(initial: Partial<BugReportConfig> = {}) {
         store.set({ ...state, error: 'A bug report is already being sent.' });
         return false;
       }
-      const reservation = reportGuard.reserve(null);
+      const reservation = await reportGuard.reserve(null);
       if (!reservation.allowed) {
         store.set({ ...state, error: 'Bug report sending is temporarily limited. Please try again later.' });
         return false;
@@ -529,7 +529,7 @@ export function createBugReportService(initial: Partial<BugReportConfig> = {}) {
         return true;
       } catch (err) {
         const status = getReportFailureStatus(err);
-        if (status !== null) reservation.tripCircuit(status);
+        if (status !== null) await reservation.tripCircuit(status);
         store.set({
           ...store.get(),
           status: 'editing',
@@ -539,7 +539,7 @@ export function createBugReportService(initial: Partial<BugReportConfig> = {}) {
         return false;
       } finally {
         reportingInFlight = false;
-        reservation.release();
+        await reservation.release();
       }
     },
 

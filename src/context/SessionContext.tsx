@@ -12,9 +12,7 @@ import {
   setAuthToken,
   setRefreshToken,
 } from '../services/apiClient';
-import {
-  authenticateUser,
-} from '../services/authApi';
+import { authenticateUser } from '../services/authApi';
 import {
   clearUserSession,
   isTokenExpired,
@@ -35,7 +33,9 @@ export interface SessionContextValue {
   /** True once the login routing decision has been applied for this session. */
   postLoginResolved: boolean;
   /** Applies the post-login routing decision and persists the session. Returns the target path. */
-  completeLogin: (session: UserSession) => Promise<'/dashboard' | '/organisation-picker'>;
+  completeLogin: (
+    session: UserSession
+  ) => Promise<'/dashboard' | '/organisation-picker'>;
   selectOrganization: (org: OrganizationSummary) => Promise<void>;
   signOut: () => Promise<void>;
 }
@@ -68,7 +68,9 @@ export function pickInitialOrganization(
   if (!organizations || organizations.length === 0) return null;
   if (organizations.length === 1)
     return organizations[0].status === 'ACTIVE' ? organizations[0] : null;
-  return organizations.find((o) => o.isDefault && o.status === 'ACTIVE') ?? null;
+  return (
+    organizations.find((o) => o.isDefault && o.status === 'ACTIVE') ?? null
+  );
 }
 
 export function SessionProvider({ children }: { children: ReactNode }) {
@@ -102,7 +104,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       organisationId: session?.selectedOrganization?.id ?? null,
     });
     if (!session) {
-      bugReport.clearContext('userId', 'userName', 'userEmail', 'tenantId', 'tenantName');
+      bugReport.clearContext(
+        'userId',
+        'userName',
+        'userEmail',
+        'tenantId',
+        'tenantName'
+      );
       return;
     }
     bugReport.setContext({
@@ -114,38 +122,32 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     });
   }, [session]);
 
-  const completeLogin = useCallback(
-    async (next: UserSession) => {
-      if (isTokenExpired(next.token)) {
-        await clearUserSession();
-        setStatus('anonymous');
-        throw new Error('Login response carried an expired token');
-      }
-      const selected = pickInitialOrganization(next.organizations);
-      const stored: UserSession = { ...next, selectedOrganization: selected };
-      await persistUserSession(stored);
-      await setAuthToken(next.token.accessToken);
-      setSession(stored);
-      setStatus('authenticated');
-      setPostLoginResolved(true);
-      return resolvePostLoginPath(next.organizations, selected);
-    },
-    []
-  );
+  const completeLogin = useCallback(async (next: UserSession) => {
+    if (isTokenExpired(next.token)) {
+      await clearUserSession();
+      setStatus('anonymous');
+      throw new Error('Login response carried an expired token');
+    }
+    const selected = pickInitialOrganization(next.organizations);
+    const stored: UserSession = { ...next, selectedOrganization: selected };
+    await persistUserSession(stored);
+    await setAuthToken(next.token.accessToken);
+    setSession(stored);
+    setStatus('authenticated');
+    setPostLoginResolved(true);
+    return resolvePostLoginPath(next.organizations, selected);
+  }, []);
 
-  const selectOrganization = useCallback(
-    async (org: OrganizationSummary) => {
-      if (org.status !== 'ACTIVE')
-        throw new Error('Only an ACTIVE organisation can be selected');
-      setSession((current) => {
-        if (!current) return current;
-        const next = { ...current, selectedOrganization: org };
-        void persistUserSession(next);
-        return next;
-      });
-    },
-    []
-  );
+  const selectOrganization = useCallback(async (org: OrganizationSummary) => {
+    if (org.status !== 'ACTIVE')
+      throw new Error('Only an ACTIVE organisation can be selected');
+    setSession((current) => {
+      if (!current) return current;
+      const next = { ...current, selectedOrganization: org };
+      void persistUserSession(next);
+      return next;
+    });
+  }, []);
 
   const signOut = useCallback(async () => {
     await clearUserSession();
@@ -167,7 +169,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       selectOrganization,
       signOut,
     }),
-    [status, session, postLoginResolved, completeLogin, selectOrganization, signOut]
+    [
+      status,
+      session,
+      postLoginResolved,
+      completeLogin,
+      selectOrganization,
+      signOut,
+    ]
   );
 
   return (
@@ -187,6 +196,7 @@ export async function signInWithCredentials(
   password: string
 ): Promise<UserSession> {
   const response = await authenticateUser(email, password);
+  console.log(response);
   return {
     user: response.user,
     organizations: response.organizations,

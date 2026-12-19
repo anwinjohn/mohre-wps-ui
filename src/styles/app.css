@@ -49,8 +49,7 @@
 
   /* Shadows */
   --shadow-card:
-    0 10px 34px rgba(38, 75, 86, 0.09),
-    0 0 0 1px rgba(38, 75, 86, 0.04),
+    0 10px 34px rgba(38, 75, 86, 0.09), 0 0 0 1px rgba(38, 75, 86, 0.04),
     inset 0 1px 0 rgba(255, 255, 0 0.95);
   --shadow-pop: 0 18px 50px rgba(38, 75, 86, 0.18);
   --shadow-glass: 0 8px 30px rgba(38, 75, 86, 0.08);
@@ -166,17 +165,17 @@
 
 /* Focus ring — bright cyan-teal everywhere */
 :is(
-    .a-btn,
-    .a-icon-btn,
-    .a-switch,
-    .a-role-item,
-    .a-icon-opt,
-    .d-link,
-    .d-select select,
-    .d-qtile,
-    .d-nav,
-    .d-glass
-  ):focus-visible {
+  .a-btn,
+  .a-icon-btn,
+  .a-switch,
+  .a-role-item,
+  .a-icon-opt,
+  .d-link,
+  .d-select select,
+  .d-qtile,
+  .d-nav,
+  .d-glass
+):focus-visible {
   outline: 3px solid var(--cyan);
   outline-offset: 2px;
 }
@@ -467,5 +466,8 @@ textarea.a-input {
   .d-sidebar,
   .d-scrim {
     transition: none;
+  }
+  .header-spaced {
+    padding: 24px 32px !important; /* Top/bottom 24px, left/right 32px */
   }
 }

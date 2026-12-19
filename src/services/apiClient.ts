@@ -68,20 +68,32 @@ const configBootstrapCircuit = new RetryCircuit<ClientConfig>();
 let configFailureReported = false;
 
 function isTransientConfigFailure(error: unknown): boolean {
-  const status = error instanceof ApiError ? error.status : Number((error as { status?: number })?.status ?? 0);
+  const status =
+    error instanceof ApiError
+      ? error.status
+      : Number((error as { status?: number })?.status ?? 0);
   return status === 0 || status >= 500;
 }
 
-function bootstrapWithResilience(suppressAutoReport = false): Promise<ClientConfig> {
+function bootstrapWithResilience(
+  suppressAutoReport = false
+): Promise<ClientConfig> {
   return configBootstrapCircuit.run(
     () => bootstrapClient(true),
     isTransientConfigFailure,
     CONFIG_RETRY_POLICY,
     (error) => {
-      try { sessionStorage.setItem(CONFIG_CIRCUIT_KEY, 'open'); } catch { /* storage may be disabled */ }
+      try {
+        sessionStorage.setItem(CONFIG_CIRCUIT_KEY, 'open');
+      } catch {
+        /* storage may be disabled */
+      }
       if (!suppressAutoReport && !configFailureReported) {
         configFailureReported = true;
-        void bugReport.submitException(error, { source: 'config-bootstrap', url: apiUrl('/v1/config/sync') });
+        void bugReport.submitException(error, {
+          source: 'config-bootstrap',
+          url: apiUrl('/v1/config/sync'),
+        });
       }
     }
   );
@@ -89,13 +101,21 @@ function bootstrapWithResilience(suppressAutoReport = false): Promise<ClientConf
 
 try {
   if (sessionStorage.getItem(CONFIG_CIRCUIT_KEY) === 'open') {
-    configBootstrapCircuit.trip(new ApiError(0, undefined, 'Automatic config sync is paused. Use Retry connection.'));
+    configBootstrapCircuit.trip(
+      new ApiError(
+        0,
+        undefined,
+        'Automatic config sync is paused. Use Retry connection.'
+      )
+    );
   }
-} catch { /* session storage may be disabled */ }
+} catch {
+  /* session storage may be disabled */
+}
 
 /* ---------- Token store + refresh coordination ---------- */
 
-const ACCESS_TOKEN_STORAGE_KEY = 'wps_connect_access_token';
+const ACCESS_TOKEN_STORAGE_KEY = 'wps_connect_access_token_sync';
 export const ONBOARDING_APPROVAL_REQUIRES_KEY =
   'wps_connect_onboarding_approval';
 export const HIBP_VALIDATION_REQUIRES_KEY = 'wps_connect_hibp_flag';
@@ -794,7 +814,11 @@ export function retryClientAuthentication(): Promise<ClientConfig> {
   configBootstrapCircuit.reset();
   startupBootstrapPromise = null;
   configFailureReported = false;
-  try { sessionStorage.removeItem(CONFIG_CIRCUIT_KEY); } catch { /* storage may be disabled */ }
+  try {
+    sessionStorage.removeItem(CONFIG_CIRCUIT_KEY);
+  } catch {
+    /* storage may be disabled */
+  }
   authToken = null;
   refreshToken = null;
   return initializeClientAuthentication();
@@ -1135,11 +1159,7 @@ async function executeWithInterceptors<T>(
     }
     let parsed = await parseBody(response);
     if (parsed !== undefined && !isEnvelope(parsed)) {
-      throw new ApiError(
-        0,
-        parsed,
-        'Expected an encrypted response envelope'
-      );
+      throw new ApiError(0, parsed, 'Expected an encrypted response envelope');
     }
     parsed = await decryptResponseBody(parsed, respTs, ephemeralPriv);
     const responseHeaders = Object.fromEntries(response.headers.entries());
@@ -1252,7 +1272,8 @@ export async function request<T>(
   options: RequestOptions = {}
 ): Promise<T> {
   const url = buildUrl(path, options.query);
-  const reportErrors = options.reportErrors !== false && !isBugReportRequest(url);
+  const reportErrors =
+    options.reportErrors !== false && !isBugReportRequest(url);
   try {
     const response = await requestWithResponse<T>(path, {
       ...options,
@@ -1283,11 +1304,7 @@ export async function request<T>(
     }
     throw error;
   } catch (error) {
-    if (
-      reportErrors &&
-      error instanceof ApiError &&
-      error.status === 0
-    ) {
+    if (reportErrors && error instanceof ApiError && error.status === 0) {
       void bugReport.submitException(error, {
         source: 'apiClient.request',
         method: options.method || 'GET',
@@ -1326,7 +1343,11 @@ export async function requestWithResponse<T>(
       }
       const isSuccess = response.status >= 200 && response.status < 300;
       if (reportErrors && !isSuccess) {
-        const error = new ApiError(response.status, response.data, response.statusMessage);
+        const error = new ApiError(
+          response.status,
+          response.data,
+          response.statusMessage
+        );
         void bugReport.submitException(error, {
           source: 'apiClient',
           method,
@@ -1391,7 +1412,11 @@ async function requestBlob(
 
   const payload = response.data;
   if (!payload || typeof payload !== 'object') {
-    const error = new ApiError(0, payload, 'Invalid encrypted download payload');
+    const error = new ApiError(
+      0,
+      payload,
+      'Invalid encrypted download payload'
+    );
     if (init.reportErrors !== false)
       void bugReport.submitException(error, {
         source: 'apiClient.download',
@@ -1414,7 +1439,11 @@ async function requestBlob(
         ? file.base64
         : undefined;
   if (!base64) {
-    const error = new ApiError(0, payload, 'Encrypted download has no base64 content');
+    const error = new ApiError(
+      0,
+      payload,
+      'Encrypted download has no base64 content'
+    );
     if (init.reportErrors !== false)
       void bugReport.submitException(error, {
         source: 'apiClient.download',

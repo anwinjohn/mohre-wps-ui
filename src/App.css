@@ -301,6 +301,10 @@ button {
   font-size: 10px;
 }
 
+.header-spaced {
+  padding: 24px 32px !important; /* Top/bottom 24px, left/right 32px */
+}
+
 /* ---------- auth card ---------- */
 .brand {
   display: flex;
@@ -884,5 +888,8 @@ h1 {
   /* Older Chrome, Safari, and Opera */
   .no-scrollbar::-webkit-scrollbar {
     display: none;
+  }
+  .header-spaced {
+    padding: 24px 32px !important; /* Top/bottom 24px, left/right 32px */
   }
 }

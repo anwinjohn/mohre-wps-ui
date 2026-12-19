@@ -11,6 +11,7 @@ import {
   Lock,
 } from 'lucide-react';
 import { useSession } from '../context/SessionContext';
+import BrandMark from '../components/auth/BrandMark';
 
 const SEARCH_THRESHOLD = 5;
 
@@ -56,8 +57,13 @@ function statusTone(status: string): string {
  * non-ACTIVE memberships are shown with their status and stay disabled.
  */
 export function OrganisationPickerScreen() {
-  const { user, organizations, selectedOrganization, selectOrganization, signOut } =
-    useSession();
+  const {
+    user,
+    organizations,
+    selectedOrganization,
+    selectOrganization,
+    signOut,
+  } = useSession();
   const [query, setQuery] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -132,15 +138,23 @@ export function OrganisationPickerScreen() {
       />
 
       {/* ───────── Top bar: identity + escape hatch ───────── */}
-      <header className="relative z-10 flex items-center justify-between px-5 sm:px-8 h-16">
-        <div className="flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-sky-500 to-teal-500 flex items-center justify-center shadow-md shadow-sky-500/20">
-            <NotebookPen className="w-4 h-4 text-white" />
+      <header className="relative z-10 flex items-center justify-between px-5 sm:px-8 h-16 padding-top:25px">
+        <div className="header-spaced brand">
+          <BrandMark />
+          <div>
+            <div className="brand-name">Payroll Connect</div>
+            <div className="brand-tagline">
+              Bridging Enterprises &amp; Payroll Services
+            </div>
           </div>
+        </div>
+
+        {/* <div className="flex items-center gap-2.5">
+          <BrandMark />
           <span className="font-display font-bold text-slate-900">
             Payroll Connect
           </span>
-        </div>
+        </div> */}
 
         <div className="flex items-center gap-2 sm:gap-3">
           <div className="hidden sm:flex items-center gap-2.5 rounded-full border border-slate-200 bg-white/80 backdrop-blur pl-1.5 pr-3.5 py-1.5">
@@ -239,9 +253,7 @@ export function OrganisationPickerScreen() {
                     <li key={org.id}>
                       <button
                         type="button"
-                        onClick={() =>
-                          selectable && setPendingId(org.id)
-                        }
+                        onClick={() => selectable && setPendingId(org.id)}
                         disabled={!selectable}
                         aria-pressed={active}
                         className={`group w-full flex items-center gap-4 rounded-2xl border px-4 py-3.5 text-left transition

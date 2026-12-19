@@ -140,7 +140,7 @@ export const ROUTES: AppRoute[] = [
     path: '/admin/logs',
     label: 'Bug Report Monitoring',
     icon: Bug,
-    access: ['admin'],
+    access: 'all',
     group: 'account',
     title: 'Bug Report Monitoring',
     subtitle: 'Live feed of reported issues and API failures.',
@@ -151,10 +151,11 @@ export const ROUTES: AppRoute[] = [
     path: '/settings/roles',
     label: 'Roles & Permissions',
     icon: KeyRound,
-    access: ['admin'],
+    access: 'all',
     group: 'account',
     title: 'Roles & Permissions',
-    subtitle: 'Create roles and decide which menus and actions each one can use.',
+    subtitle:
+      'Create roles and decide which menus and actions each one can use.',
     element: lazy(() => import('../pages/RoleManagement')),
   },
   {
@@ -162,10 +163,11 @@ export const ROUTES: AppRoute[] = [
     path: '/settings/menus',
     label: 'Menu Management',
     icon: ListTree,
-    access: ['admin'],
+    access: 'all',
     group: 'account',
     title: 'Menu Management',
-    subtitle: 'Build the navigation tree, set its order and control who can see each menu.',
+    subtitle:
+      'Build the navigation tree, set its order and control who can see each menu.',
     element: lazy(() => import('../pages/MenuManagement')),
   },
   {
@@ -173,10 +175,11 @@ export const ROUTES: AppRoute[] = [
     path: '/settings/notification-templates',
     label: 'Notification Builder',
     icon: ListTree,
-    access: ['admin'],
+    access: 'all',
     group: 'account',
     title: 'Notification templates',
-    subtitle: 'Create and manage email and SMS templates for this organisation.',
+    subtitle:
+      'Create and manage email and SMS templates for this organisation.',
     element: lazy(() => import('../pages/NotificationBuilder')),
   },
 ];

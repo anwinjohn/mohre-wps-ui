@@ -19,6 +19,14 @@ export type {
   BugReportPayload,
   BugReportTransport,
 } from './bugReportService';
-export { notifyApiError, promptBugReport, describeError, reportApiException } from './setup';
+export {
+  notifyApiError,
+  promptBugReport,
+  describeError,
+  reportApiException,
+} from './setup';
 export { NotificationHost } from '../components/notification/NotificationHost';
 export { BugReportHost } from '../components/bug-report/BugReportHost';
+export { loader, useLoader, useLoading } from './loader/loaderService';
+export type { LoaderOptions, RunContext } from './loader/loaderService';
+export { LoaderHost } from './loader/LoaderHost';
