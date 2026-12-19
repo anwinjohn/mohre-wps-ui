@@ -13,6 +13,7 @@ export type MenuPermissions = Record<string, boolean>;
 export interface AccessMenuNode {
   id: string;
   label: string;
+  subtitle: string;
   path: string;
   icon: MenuIconKey;
   /** Sidebar section, e.g. `services`, `insights`, `account`. */

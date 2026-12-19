@@ -1,8 +1,18 @@
-import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+import {
+  Navigate,
+  Route,
+  Routes,
+  useLocation,
+  useNavigate,
+} from 'react-router-dom';
 import { useEffect, Suspense } from 'react';
+import { Building2 } from 'lucide-react';
 import { useAccessRoutes, type NavRoute } from './routes';
 import { ProtectedRoute, RequireAuth } from './ProtectedRoute';
-import { ORGANISATION_PICKER_PATH, useSession } from '../context/SessionContext';
+import {
+  ORGANISATION_PICKER_PATH,
+  useSession,
+} from '../context/SessionContext';
 import { permissionGuard } from '../services/permissionGuard';
 import { AppLayout } from '../components/layout/AppLayout';
 import { useShellSession } from '../hooks/useShellSession';
@@ -16,7 +26,9 @@ function RouteAnnouncer({ routes }: { routes: NavRoute[] }) {
   const location = useLocation();
   const route = routes.find((r) => r.path === location.pathname);
   useEffect(() => {
-    document.title = route ? `${route.label} · Payroll Connect` : 'Payroll Connect';
+    document.title = route
+      ? `${route.label} · Payroll Connect`
+      : 'Payroll Connect';
   }, [route, location.pathname]);
   return null;
 }
@@ -89,7 +101,8 @@ export default function AppRoutes({ keyPath }: { keyPath: string }) {
   // the check stays open so navigation is not falsely rejected.
   const pathAllowed = permissionGuard.canViewPath(keyPath);
   const isDashboard =
-    route?.isDashboard === true || keyPath === (access?.landingPath ?? '/dashboard');
+    route?.isDashboard === true ||
+    keyPath === (access?.landingPath ?? '/dashboard');
 
   if (status === 'loading') return <LoadingScreen />;
 
@@ -109,8 +122,7 @@ export default function AppRoutes({ keyPath }: { keyPath: string }) {
   // several orgs with no ACTIVE default chosen): gate everything behind the
   // picker. Users with zero organisations skip this and onboard on the
   // dashboard instead.
-  const needsPicker =
-    (organizations?.length ?? 0) > 0 && !selectedOrganization;
+  const needsPicker = (organizations?.length ?? 0) > 0 && !selectedOrganization;
 
   if (needsPicker) {
     return (
@@ -120,7 +132,10 @@ export default function AppRoutes({ keyPath }: { keyPath: string }) {
             path={ORGANISATION_PICKER_PATH}
             element={<OrganisationPickerScreen />}
           />
-          <Route path="*" element={<Navigate to={ORGANISATION_PICKER_PATH} replace />} />
+          <Route
+            path="*"
+            element={<Navigate to={ORGANISATION_PICKER_PATH} replace />}
+          />
         </Routes>
       </Suspense>
     );
@@ -144,8 +159,6 @@ export default function AppRoutes({ keyPath }: { keyPath: string }) {
   return (
     <AppLayout
       routes={routes}
-      session={shell.session}
-      tenant={shell.tenant}
       onSwitchOrganization={async (org) => {
         const landing = await shell.switchOrganization(org);
         navigate(landing, { replace: true });
@@ -157,8 +170,31 @@ export default function AppRoutes({ keyPath }: { keyPath: string }) {
         isDashboard ? (
           <div className="d-greeting">
             <h1>
-              Welcome back, <span>{shell.session.user.name}</span>
+              Welcome back,{' '}
+              <span>
+                {shell.session.user.displayName ?? shell.session.user.name}
+              </span>
             </h1>
+            <span
+              className="d-glass d-user d-org-selected"
+              aria-label={
+                shell.tenant
+                  ? `Active organisation: ${shell.tenant.code} — ${shell.tenant.name}`
+                  : 'No organisation selected'
+              }
+            >
+              <span className="d-avatar" aria-hidden="true">
+                <Building2 aria-hidden="true" />
+              </span>
+              <span className="d-user-text">
+                <small>Active organization: </small>
+                <strong>
+                  {shell.tenant
+                    ? `${shell.tenant.code} — ${shell.tenant.name}`
+                    : 'No organization selected'}
+                </strong>
+              </span>
+            </span>
           </div>
         ) : undefined
       }
@@ -178,10 +214,7 @@ export default function AppRoutes({ keyPath }: { keyPath: string }) {
               <Route key={r.key} path={r.path} element={<r.element />} />
             ))}
           </Route>
-          <Route
-            path="*"
-            element={<Navigate to={landingPath} replace />}
-          />
+          <Route path="*" element={<Navigate to={landingPath} replace />} />
         </Routes>
       </Suspense>
     </AppLayout>

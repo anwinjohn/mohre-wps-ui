@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Bell,
-  Building2,
   Check,
   ChevronDown,
   Loader2,
@@ -11,7 +10,6 @@ import {
   Search,
   X,
 } from 'lucide-react';
-import type { Session } from '../../types/session';
 import type { AppNotification } from '../../types/notifications';
 import type { OrganizationSummary } from '../../types/login';
 import { useDismissable } from '../../hooks/useDismissable';
@@ -317,9 +315,6 @@ function NotificationMenu({
 
 /* ---------------- public component ---------------- */
 export interface HeaderActionsProps {
-  session: Session;
-  /** Active organisation shown in the tenant chip; null while onboarding. */
-  tenant: { id: string; code: string; name: string } | null;
   onSwitchOrganization: (org: OrganizationSummary) => Promise<void>;
   onSignOut: () => void;
   notifications: AppNotification[];
@@ -329,8 +324,6 @@ export interface HeaderActionsProps {
 }
 
 export function HeaderActions({
-  session,
-  tenant,
   onSwitchOrganization,
   onSignOut,
   notifications,
@@ -357,24 +350,6 @@ export function HeaderActions({
         onMarkAllRead={onMarkAllRead}
       />
       <div className="d-tenant">
-        <span
-          className="d-glass d-user"
-          aria-label={
-            tenant
-              ? `Active organisation: ${tenant.code} — ${tenant.name}`
-              : 'No organisation selected'
-          }
-        >
-          <span className="d-avatar" aria-hidden="true">
-            <Building2 aria-hidden="true" />
-          </span>
-          <span className="d-user-text">
-            <strong>
-              {tenant ? `${tenant.code} — ${tenant.name}` : 'No organisation'}
-            </strong>
-            <small>{session.user.name}</small>
-          </span>
-        </span>
         <button
           type="button"
           className="d-glass d-icon d-switch"

@@ -7,7 +7,7 @@ export type Tenant = {
 };
 
 export type Session = {
-  user: { name: string; email: string };
+  user: { name: string; email: string; displayName: string };
   tenants: Tenant[];
 };
 

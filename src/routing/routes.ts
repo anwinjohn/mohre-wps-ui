@@ -13,6 +13,7 @@ export interface NavRoute {
   key: PageKey;
   path: string;
   label: string;
+  subtitle: string;
   group: string;
   isDashboard: boolean;
   element: LazyExoticComponent<ComponentType>;
@@ -26,8 +27,8 @@ const PAGE_MODULES: Record<string, LazyExoticComponent<ComponentType>> = {
   '/help': lazy(() => import('../pages/Help')),
   '/settings/roles': lazy(() => import('../pages/RoleManagement')),
   '/settings/menus': lazy(() => import('../pages/MenuManagement')),
-  '/settings/notification-templates': lazy(() =>
-    import('../pages/NotificationBuilder')
+  '/settings/notification-templates': lazy(
+    () => import('../pages/NotificationBuilder')
   ),
   '/admin/logs': lazy(() => import('../admin/AdminApp')),
 };
@@ -43,6 +44,7 @@ function toRoute(node: AccessMenuNode): NavRoute {
     key: node.id,
     path: node.path,
     label: node.label,
+    subtitle: node.subtitle,
     group: node.group,
     isDashboard: node.isDashboard,
     element: elementFor(node.path),
@@ -74,7 +76,10 @@ export function useAccessRoutes(): NavRoute[] {
 }
 
 /** Stable label lookup for the route announcer / header title. */
-export function routeTitle(routes: NavRoute[], path: string): string | undefined {
+export function routeTitle(
+  routes: NavRoute[],
+  path: string
+): string | undefined {
   return routes.find((r) => r.path === path)?.label;
 }
 

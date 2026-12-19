@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Menu } from 'lucide-react';
-import type { Session } from '../../types/session';
 import type { NavRoute } from '../../routing/routes';
 import type { HeaderActionsProps } from './HeaderActions';
 import { MOCK_NOTIFICATIONS } from '../../data/notifications';
@@ -13,9 +12,6 @@ import '../../styles/roleMenu.css'; // modal/badge styles for the org switcher
 import '../../styles/shell.css'; // must load after dashboard.css
 
 export interface AppLayoutProps {
-  session: Session;
-  /** Null in the onboarding state (no selected organisation yet). */
-  tenant: { id: string; code: string; name: string } | null;
   /** Runs the full switch flow (persist, role/menu re-fetch, loader). */
   onSwitchOrganization: (
     org: Parameters<HeaderActionsProps['onSwitchOrganization']>[0]
@@ -38,8 +34,6 @@ export interface AppLayoutProps {
 }
 
 export function AppLayout({
-  session,
-  tenant,
   routes,
   onSwitchOrganization,
   onSignOut,
@@ -64,7 +58,7 @@ export function AppLayout({
   const hasHero = Boolean(heroImage);
   const route = routes.find((r) => r.path === activeNav);
   const pageTitle = route?.label;
-
+  const pageSubTitle = route?.subtitle;
   return (
     <div className="dash">
       <Sidebar
@@ -95,11 +89,10 @@ export function AppLayout({
             {!hasHero && pageTitle ? (
               <div className="d-page-title">
                 <h1 className="a-title">{pageTitle}</h1>
+                <span>{pageSubTitle}</span>
               </div>
             ) : null}
             <HeaderActions
-              session={session}
-              tenant={tenant}
               onSwitchOrganization={async (org) => {
                 await onSwitchOrganization(org);
               }}

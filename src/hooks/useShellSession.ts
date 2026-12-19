@@ -31,6 +31,7 @@ export function useShellSession(): ShellSession {
       user: {
         name: user?.displayName || user?.name || 'User',
         email: user?.email ?? '',
+        displayName: user?.displayName || user?.name || 'User',
       },
       tenants: (organizations ?? []).map((org) => ({
         id: org.id,

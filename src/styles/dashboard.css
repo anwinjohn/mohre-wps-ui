@@ -335,6 +335,12 @@
   margin-top: 22px;
   max-width: 760px;
 }
+.d-greeting .d-org-selected {
+  width: fit-content;
+  max-width: min(100%, 420px);
+  margin-top: 14px;
+  cursor: default;
+}
 .d-greeting h1 {
   font-size: clamp(26px, 2.6vw, 36px);
   font-weight: 700;
@@ -1207,6 +1213,9 @@
   }
   .d-user-text {
     display: none;
+  }
+  .d-greeting .d-org-selected .d-user-text {
+    display: flex;
   }
   .d-user {
     padding: 0 10px 0 6px;
