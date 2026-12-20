@@ -226,6 +226,7 @@
   flex-direction: column;
   overflow: hidden;
   min-height: 50vh;
+  width: 1300px;
 }
 .ad-inbox-pane .ad-err {
   padding: 10px 16px 0;

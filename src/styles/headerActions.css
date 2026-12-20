@@ -1,0 +1,791 @@
+/* Header actions: expandable action capsule.
+   Scoped under .ha so it cannot collide with dashboard.css / shell.css.
+   The notification panel, org modal and their styles are untouched. */
+
+.ha {
+  --ha-ink: #0f1e33;
+  --ha-ink-soft: #4a5a70;
+  --ha-gold: #e0ad33;
+  --ha-danger: #b42318;
+  --ha-surface: rgba(255, 255, 255, 0.86);
+  --ha-line: rgba(15, 30, 51, 0.12);
+  --ha-hover: rgba(15, 30, 51, 0.07);
+  --ha-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --deep: #264b56;
+  --blue: #367588;
+  --aqua: #18a7b5;
+  --cyan: #00cccc;
+  --mint: #81d8d0;
+
+  position: relative;
+  z-index: 30; /* stay above hero content rendered after the bar */
+  margin-left: auto;
+  color: var(--ha-ink);
+}
+
+/* ---------- Capsule ---------- */
+
+.ha-dock {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--ha-surface);
+  border: 1px solid var(--ha-line);
+  box-shadow: 0 6px 20px rgba(15, 30, 51, 0.12);
+  -webkit-backdrop-filter: blur(14px) saturate(1.4);
+  backdrop-filter: blur(14px) saturate(1.4);
+}
+
+.ha-sep {
+  width: 1px;
+  height: 20px;
+  margin: 0 2px;
+  background: var(--ha-line);
+}
+
+.ha button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+.ha button:focus-visible {
+  outline: 2px solid var(--ha-ink);
+  outline-offset: 2px;
+}
+
+/* ---------- Expandable action ---------- */
+
+.ha-act {
+  display: inline-flex;
+  align-items: center;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  transition:
+    background-color 0.2s var(--ha-ease),
+    color 0.2s var(--ha-ease);
+}
+
+.ha-act-icon {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  flex: none;
+}
+
+.ha-act-icon svg {
+  width: 18px;
+  height: 18px;
+}
+
+/* 0fr -> 1fr animates the label width without measuring it. */
+.ha-act-label {
+  display: grid;
+  grid-template-columns: 0fr;
+  opacity: 0;
+  font-size: 13px;
+  font-weight: 600;
+  transition:
+    grid-template-columns 0.28s var(--ha-ease),
+    opacity 0.18s ease;
+}
+
+.ha-act-label > span {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.ha-act-label > span::after {
+  content: '';
+  display: inline-block;
+  width: 14px;
+}
+
+.ha-act:hover,
+.ha-act:focus-visible,
+.ha-act.is-open {
+  background: var(--ha-hover);
+}
+
+.ha-act:hover .ha-act-label,
+.ha-act:focus-visible .ha-act-label,
+.ha-act.is-open .ha-act-label {
+  grid-template-columns: 1fr;
+  opacity: 1;
+}
+
+.ha-act.is-pinned {
+  background: var(--ha-ink);
+  color: #fff;
+}
+
+/* Invisible bridge so the cursor can travel from the bell to the panel
+   without the hover preview closing. */
+.d-notif {
+  position: relative;
+}
+
+.d-notif.is-open::after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  height: 16px;
+}
+
+.ha-act--danger:hover,
+.ha-act--danger:focus-visible {
+  background: rgba(180, 35, 24, 0.1);
+  color: var(--ha-danger);
+}
+
+.ha-badge {
+  position: absolute;
+  top: 0px;
+  right: -6px;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  box-sizing: content-box !important;
+  border: 2px solid #fff;
+  border-radius: 999px;
+  background: #ea1919;
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Organization chip ---------- */
+
+.ha-org {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 12px 0 6px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  transition: background-color 0.2s var(--ha-ease);
+}
+
+.ha-org:hover,
+.ha-org:focus-visible {
+  background: var(--ha-hover);
+}
+
+.ha-org-name {
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.ha-org-swap {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  color: var(--ha-ink-soft);
+  transition: transform 0.3s var(--ha-ease);
+}
+
+.ha-org:hover .ha-org-swap,
+.ha-org:focus-visible .ha-org-swap {
+  transform: rotate(180deg);
+}
+
+.ha-avatar {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--deep);
+  color: var(--ha-surface);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+/* ---------- Touch + small screens ---------- */
+
+/* No hover on touch: icons stay compact and a tap acts directly. */
+@media (hover: none) {
+  .ha-act:not(.is-open) .ha-act-label {
+    display: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .ha-org-name,
+  .ha-org-swap {
+    display: none;
+  }
+
+  .ha-org {
+    padding: 0 6px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ha *,
+  .ha *::before,
+  .ha *::after {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
+/* =====================================================================
+   Organization switch modal (portalled to <body>, so it carries its own
+   tokens instead of inheriting them from .ha)
+   ===================================================================== */
+
+.os-backdrop {
+  --os-ink: #0f1e33;
+  --os-ink-soft: #4a5a70;
+  --os-gold: #e0ad33;
+  --os-danger: #b42318;
+  --os-line: rgba(15, 30, 51, 0.12);
+  --os-wash: rgba(15, 30, 51, 0.045);
+  --os-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(15, 30, 51, 0.5);
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
+  animation: os-fade 0.18s ease;
+}
+
+.os-modal {
+  display: flex;
+  flex-direction: column;
+  width: min(600px, 100%);
+  max-height: min(680px, 100%);
+  border-radius: 20px;
+  background: #fff;
+  color: var(--os-ink);
+  box-shadow: 0 30px 80px rgba(15, 30, 51, 0.35);
+  outline: none;
+  animation: os-rise 0.24s var(--os-ease);
+}
+
+.os-modal button,
+.os-modal input {
+  font: inherit;
+  color: inherit;
+}
+
+.os-modal button {
+  cursor: pointer;
+}
+
+.os-modal button:focus-visible,
+.os-modal input:focus-visible {
+  outline: 2px solid var(--os-ink);
+  outline-offset: 2px;
+}
+
+/* ---------- Header ---------- */
+
+.os-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 22px 22px 16px;
+}
+
+.os-head-icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  flex: none;
+  border-radius: 12px;
+  background: var(--os-ink);
+  color: var(--os-gold);
+}
+
+.os-head-icon svg {
+  width: 20px;
+  height: 20px;
+}
+
+.os-head-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.os-head-text h2 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.os-head-text p {
+  margin: 2px 0 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--os-ink-soft);
+}
+
+.os-close {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--os-ink-soft);
+  transition: background-color 0.15s ease;
+}
+
+.os-close:hover:not(:disabled) {
+  background: var(--os-wash);
+  color: var(--os-ink);
+}
+
+.os-close:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.os-close svg {
+  width: 18px;
+  height: 18px;
+}
+
+/* ---------- Body ---------- */
+
+.os-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 22px 8px;
+}
+
+.os-search {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 42px;
+  margin-bottom: 14px;
+  padding: 0 14px;
+  border: 1px solid var(--os-line);
+  border-radius: 12px;
+  background: #fff;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.os-search:focus-within {
+  border-color: var(--os-ink);
+  box-shadow: 0 0 0 3px rgba(15, 30, 51, 0.1);
+}
+
+.os-search svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  color: var(--os-ink-soft);
+}
+
+.os-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  font-size: 14px;
+}
+
+.os-search input:focus-visible {
+  outline: none;
+}
+
+.os-search input::placeholder {
+  color: var(--os-ink-soft);
+  opacity: 0.8;
+}
+
+.os-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding-bottom: 10px;
+}
+
+.os-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.os-group h3 {
+  margin: 0 0 2px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--os-ink-soft);
+}
+
+/* ---------- Rows ---------- */
+
+.os-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--os-line);
+  border-radius: 14px;
+  background: #fff !important;
+  cursor: pointer !important;
+  transition:
+    border-color 0.15s ease,
+    background-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.os-row:hover:not(.is-disabled):not(.os-row--current) {
+  background: var(--os-wash);
+  border-color: rgba(15, 30, 51, 0.28);
+}
+
+.os-row.is-checked {
+  border-color: var(--os-ink);
+  background: var(--os-wash);
+  box-shadow: 0 0 0 1px var(--os-ink);
+}
+
+.os-row:has(.os-radio:focus-visible) {
+  outline: 2px solid var(--os-ink);
+  outline-offset: 2px;
+}
+
+.os-row.is-disabled {
+  cursor: not-allowed;
+  background: var(--os-wash);
+}
+
+.os-row.is-disabled .os-avatar,
+.os-row.is-disabled .os-row-text {
+  opacity: 0.55;
+}
+
+.os-row--current {
+  cursor: default;
+  background: var(--os-wash);
+  border-style: dashed;
+}
+
+/* Visually hidden but focusable native radio. */
+.os-radio {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: inherit;
+}
+
+.os-avatar {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  flex: none;
+  border-radius: 11px;
+  /* background: var(--deep); */
+  background: linear-gradient(135deg, #0f1e33, #367588);
+  color: #fff !important;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.os-row-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.os-row-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.os-row-code {
+  font-size: 12px;
+  color: var(--os-ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.os-pill {
+  flex: none;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: #fdf1dc;
+  color: #8a5a00;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.os-pill--active {
+  background: #e7f5ec;
+  color: #146c3a;
+}
+
+.os-pill--current {
+  background: var(--os-ink);
+  color: #fff;
+}
+
+.os-mark {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  flex: none;
+  border-radius: 50%;
+  color: var(--os-ink-soft);
+}
+
+.os-mark svg {
+  width: 14px;
+  height: 14px;
+}
+
+.os-row.is-checked .os-mark {
+  background: var(--os-ink);
+  color: var(--os-gold);
+}
+
+/* ---------- Loading / empty / error ---------- */
+
+.os-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-bottom: 10px;
+}
+
+.os-skeleton span {
+  height: 64px;
+  border-radius: 14px;
+  background: linear-gradient(
+    90deg,
+    var(--os-wash) 25%,
+    rgba(15, 30, 51, 0.09) 50%,
+    var(--os-wash) 75%
+  );
+  background-size: 200% 100%;
+  animation: os-shimmer 1.3s linear infinite;
+}
+
+.os-state {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  margin: 0;
+  padding: 8px 0 18px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--os-ink-soft);
+}
+
+.os-state p {
+  margin: 0;
+}
+
+/* ---------- Footer ---------- */
+
+.os-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 14px 22px 18px;
+  border-top: 1px solid var(--os-line);
+}
+
+.os-summary {
+  flex: 1 1 160px;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  color: var(--os-ink-soft);
+}
+
+.os-summary strong {
+  color: var(--os-ink);
+}
+
+.os-summary-error {
+  color: var(--os-danger);
+  white-space: normal;
+}
+
+.os-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.os-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 18px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 600;
+  transition:
+    background-color 0.15s ease,
+    opacity 0.15s ease;
+}
+
+.os-btn--ghost {
+  border-color: var(--os-line);
+  background: #fff;
+}
+
+.os-btn--ghost:hover:not(:disabled) {
+  background: var(--os-wash);
+}
+
+.os-btn--primary {
+  background: var(--os-ink);
+  color: #fff !important;
+}
+
+.os-btn--primary:hover:not(:disabled) {
+  background: #1b3354;
+}
+
+.os-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.os-spin {
+  width: 16px;
+  height: 16px;
+  animation: os-rotate 0.8s linear infinite;
+}
+
+/* ---------- Motion + small screens ---------- */
+
+@keyframes os-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes os-rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.98);
+  }
+}
+
+@keyframes os-sheet {
+  from {
+    transform: translateY(40px);
+    opacity: 0;
+  }
+}
+
+@keyframes os-shimmer {
+  to {
+    background-position: -200% 0;
+  }
+}
+
+@keyframes os-rotate {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Phones: bottom sheet, thumb-reachable actions. */
+@media (max-width: 560px) {
+  .os-backdrop {
+    place-items: end center;
+    padding: 0;
+  }
+
+  .os-modal {
+    width: 100%;
+    max-height: 90vh;
+    border-radius: 20px 20px 0 0;
+    animation-name: os-sheet;
+  }
+
+  .os-foot {
+    flex-direction: column;
+    align-items: stretch;
+    padding-bottom: calc(18px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .os-summary {
+    flex: none;
+  }
+
+  .os-actions .os-btn {
+    flex: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .os-backdrop,
+  .os-modal,
+  .os-skeleton span,
+  .os-spin {
+    animation: none !important;
+  }
+
+  .os-row,
+  .os-btn,
+  .os-search {
+    transition: none !important;
+  }
+}
