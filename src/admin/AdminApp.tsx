@@ -45,13 +45,7 @@ function useDebounced<T>(value: T, ms = 300): T {
   return v;
 }
 
-function Row({
-  r,
-  onSelect,
-}: {
-  r: ReportSummary;
-  onSelect: () => void;
-}) {
+function Row({ r, onSelect }: { r: ReportSummary; onSelect: () => void }) {
   const shots = Number(r.hasUploaded) + Number(r.hasApplicationShot);
   return (
     <li>
@@ -65,7 +59,9 @@ function Row({
           <span className="ad-row-top">
             <span className="ad-row-title">
               <strong>{r.message}</strong>
-              {r.status === 'new' && <span className="ad-dot" aria-hidden="true" />}
+              {r.status === 'new' && (
+                <span className="ad-dot" aria-hidden="true" />
+              )}
             </span>
             <time dateTime={r.receivedAt}>{timeAgo(r.receivedAt)}</time>
           </span>
@@ -80,7 +76,9 @@ function Row({
             <span className={`ad-badge ${r.status}`}>
               {STATUS_LABEL[r.status]}
             </span>
-            {r.errorLabel && <span className="ad-chip bad">{r.errorLabel}</span>}
+            {r.errorLabel && (
+              <span className="ad-chip bad">{r.errorLabel}</span>
+            )}
             {r.assignee && (
               <span className="ad-chip" title="Assignee">
                 {r.assignee}
@@ -177,7 +175,14 @@ export default function AdminApp() {
   );
   useEffect(() => {
     setPageNo(1);
-  }, [search, filters.tenantId, filters.severity, filters.range, filters.failedOnly, status]);
+  }, [
+    search,
+    filters.tenantId,
+    filters.severity,
+    filters.range,
+    filters.failedOnly,
+    status,
+  ]);
 
   useEffect(() => {
     let live = true;
@@ -205,40 +210,40 @@ export default function AdminApp() {
     return () => clearInterval(t);
   }, []);
 
-  const select = useCallback(
-    (id: string | null) => {
-      if (id) {
-        const keepScroll = listRef.current?.scrollTop ?? 0;
-        setSelected(id);
-        const url = new URL(window.location.href);
-        url.searchParams.set('report', id);
-        window.history.replaceState(null, '', url);
-        window.sessionStorage.setItem('ad-list-scroll', String(keepScroll));
-        return;
-      }
-      setSelected(null);
+  const select = useCallback((id: string | null) => {
+    if (id) {
+      const keepScroll = listRef.current?.scrollTop ?? 0;
+      setSelected(id);
       const url = new URL(window.location.href);
-      url.searchParams.delete('report');
+      url.searchParams.set('report', id);
       window.history.replaceState(null, '', url);
-      requestAnimationFrame(() => {
-        const saved = Number(
-          window.sessionStorage.getItem('ad-list-scroll') ?? '0'
-        );
-        if (listRef.current && saved) listRef.current.scrollTop = saved;
-      });
-    },
-    []
-  );
+      window.sessionStorage.setItem('ad-list-scroll', String(keepScroll));
+      return;
+    }
+    setSelected(null);
+    const url = new URL(window.location.href);
+    url.searchParams.delete('report');
+    window.history.replaceState(null, '', url);
+    requestAnimationFrame(() => {
+      const saved = Number(
+        window.sessionStorage.getItem('ad-list-scroll') ?? '0'
+      );
+      if (listRef.current && saved) listRef.current.scrollTop = saved;
+    });
+  }, []);
 
   const refresh = useCallback(() => setTick((n) => n + 1), []);
 
-  const onPurged = useCallback((result: PurgeDuplicatesResult) => {
-    notify.success(
-      `Purged ${result.purged} duplicate record${result.purged === 1 ? '' : 's'} into ${result.consolidated} canonical record${result.consolidated === 1 ? '' : 's'}.`,
-      { reportable: false }
-    );
-    refresh();
-  }, [refresh]);
+  const onPurged = useCallback(
+    (result: PurgeDuplicatesResult) => {
+      notify.success(
+        `Purged ${result.purged} duplicate record${result.purged === 1 ? '' : 's'} into ${result.consolidated} canonical record${result.consolidated === 1 ? '' : 's'}.`,
+        { reportable: false }
+      );
+      refresh();
+    },
+    [refresh]
+  );
 
   const total = data?.total ?? 0;
   const from = total ? (pageNo - 1) * PAGE_SIZE + 1 : 0;
@@ -249,23 +254,29 @@ export default function AdminApp() {
     <div className="a-page">
       <main className={`ad-main${selected ? ' has-sel' : ''}`}>
         {selected ? (
-          <section className="ad-detail-pane ad-full" aria-label="Report details">
+          <section
+            className="ad-detail-pane ad-full"
+            aria-label="Report details"
+          >
             <ReportDetail
               id={selected}
               onChanged={refresh}
               onBack={() => select(null)}
               onNavigate={(dir) => {
-                const idx = data?.items.findIndex((x) => x.id === selected) ?? -1;
+                const idx =
+                  data?.items.findIndex((x) => x.id === selected) ?? -1;
                 if (idx < 0 || !data) return;
                 const next = data.items[idx + dir];
                 if (next) select(next.id);
               }}
               hasPrev={
-                !!data && (data.items.findIndex((x) => x.id === selected) ?? -1) > 0
+                !!data &&
+                (data.items.findIndex((x) => x.id === selected) ?? -1) > 0
               }
               hasNext={
                 !!data &&
-                data.items.findIndex((x) => x.id === selected) < data.items.length - 1
+                data.items.findIndex((x) => x.id === selected) <
+                  data.items.length - 1
               }
             />
           </section>
@@ -293,21 +304,26 @@ export default function AdminApp() {
                     disabled={loading}
                     title="Reload the latest logs"
                   >
-                    <RefreshCw className={loading ? 'spin' : ''} aria-hidden="true" />
+                    <RefreshCw
+                      className={loading ? 'spin' : ''}
+                      aria-hidden="true"
+                    />
                     Refresh
                   </button>
                   <button
                     type="button"
                     className="ad-btn ghost ad-purge-btn"
                     title={
-                      permissionGuard.can(MENU_KEY, 'purge')
+                      permissionGuard.can(MENU_KEY, 'delete')
                         ? 'Consolidate duplicate logs over a date range'
                         : 'You need the purge permission for this'
                     }
                     onClick={() => {
-                      if (!permissionGuard.guard(MENU_KEY, 'purge', {
-                        message: 'purge duplicate logs',
-                      }))
+                      if (
+                        !permissionGuard.guard(MENU_KEY, 'delete', {
+                          message: 'purge duplicate logs',
+                        })
+                      )
                         return;
                       setPurgeOpen(true);
                     }}
@@ -465,7 +481,10 @@ export default function AdminApp() {
         )}
       </main>
       {purgeOpen && (
-        <PurgeDuplicatesDialog onClose={() => setPurgeOpen(false)} onPurged={onPurged} />
+        <PurgeDuplicatesDialog
+          onClose={() => setPurgeOpen(false)}
+          onPurged={onPurged}
+        />
       )}
     </div>
   );

@@ -25,6 +25,7 @@ export interface SessionToken {
   accessToken: string;
   expiresIn: number;
   expiresAt: string;
+  refreshToken?: string;
 }
 
 /** Exact backend response schema for POST /v1/user/auth. */

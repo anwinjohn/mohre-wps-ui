@@ -88,6 +88,7 @@ export function updateSessionToken(
       accessToken: next.accessToken,
       expiresIn: Math.max(0, Math.round((Date.parse(next.expiresAt) - Date.now()) / 1000)),
       expiresAt: next.expiresAt,
+      refreshToken: next.refreshToken ?? session.token.refreshToken,
     },
   };
 }

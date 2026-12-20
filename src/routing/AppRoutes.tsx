@@ -6,7 +6,7 @@ import {
   useNavigate,
 } from 'react-router-dom';
 import { useEffect, Suspense } from 'react';
-import { Building2 } from 'lucide-react';
+import { UserGroup } from 'lucide-react';
 import { useAccessRoutes, type NavRoute } from './routes';
 import { ProtectedRoute, RequireAuth } from './ProtectedRoute';
 import {
@@ -184,10 +184,10 @@ export default function AppRoutes({ keyPath }: { keyPath: string }) {
               }
             >
               <span className="d-avatar" aria-hidden="true">
-                <Building2 aria-hidden="true" />
+                <UserGroup aria-hidden="true" />
               </span>
               <span className="d-user-text">
-                <small>Active organization: </small>
+                <small>Currently logged in: </small>
                 <strong>
                   {shell.tenant
                     ? `${shell.tenant.code} — ${shell.tenant.name}`

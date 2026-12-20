@@ -115,21 +115,23 @@ try {
 
 /* ---------- Token store + refresh coordination ---------- */
 
-const ACCESS_TOKEN_STORAGE_KEY = 'wps_connect_access_token_sync';
+const SYNC_TOKEN_KEY = 'wps_connect_access_token_sync';
 export const ONBOARDING_APPROVAL_REQUIRES_KEY =
   'wps_connect_onboarding_approval';
 export const HIBP_VALIDATION_REQUIRES_KEY = 'wps_connect_hibp_flag';
 export const IS_DEMO_LOGIN_ACCOUNT = 'wps_connect_is_demo_login';
 
-let authToken: string | null = null;
-let authTokenExpiresAt = 0;
-let refreshToken: string | null = null;
+let userAccessToken: string | null = null;
+let userAccessTokenExpiresAt = 0;
+let syncAccessToken: string | null = null;
+let syncAccessTokenExpiresAt = 0;
+let userRefreshToken: string | null = null;
 let onAuthenticationFailure: (() => void) | null = null;
 let refreshPromise: Promise<string> | null = null;
 
 /** ISO timestamp of the current access token's expiry, if known. */
 export function getAuthTokenExpiresAt(): number {
-  return authTokenExpiresAt;
+  return userAccessTokenExpiresAt;
 }
 
 /**
@@ -137,40 +139,53 @@ export function getAuthTokenExpiresAt(): number {
  * payload only when a refresh actually ran (token within 2 minutes of
  * expiring and a refresh token exists). Single-flight via refreshPromise.
  */
-export async function silentTokenRefresh(
-  currentExpiresAtIso: string
-): Promise<{ accessToken: string; expiresAt: string; refreshToken?: string } | null> {
-  if (!refreshToken) return null;
+export async function silentTokenRefresh(currentExpiresAtIso: string): Promise<{
+  accessToken: string;
+  expiresAt: string;
+  refreshToken?: string;
+} | null> {
+  if (!userRefreshToken) return null;
   const expiry =
-    authTokenExpiresAt > 0 ? authTokenExpiresAt : Date.parse(currentExpiresAtIso);
+    userAccessTokenExpiresAt > 0
+      ? userAccessTokenExpiresAt
+      : Date.parse(currentExpiresAtIso);
   if (Number.isNaN(expiry)) return null;
   if (expiry - Date.now() > 2 * 60 * 1000) return null;
-  const token = await refreshAccessToken(true);
-  const refreshedExpiry = authTokenExpiresAt;
+  let token: string;
+  try {
+    token = await refreshAccessToken(true);
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 401)
+      onAuthenticationFailure?.();
+    return null;
+  }
+  const refreshedExpiry = userAccessTokenExpiresAt;
   return {
     accessToken: token,
     expiresAt:
       refreshedExpiry > 0
         ? new Date(refreshedExpiry).toISOString()
         : new Date(Date.now() + 15 * 60 * 1000).toISOString(),
-    refreshToken: refreshToken ?? undefined,
+    refreshToken: userRefreshToken ?? undefined,
   };
 }
 
-export async function setAuthToken(token: string | null): Promise<void> {
-  authToken = token;
-  authTokenExpiresAt = 0;
-  if (token) await secureLocalStorageSet(ACCESS_TOKEN_STORAGE_KEY, token);
-  else secureLocalStorageRemove(ACCESS_TOKEN_STORAGE_KEY);
+/** Sets only the active user's in-memory access token. Session persistence belongs to userSessionStore. */
+export async function setAuthToken(
+  token: string | null,
+  expiresAt?: number
+): Promise<void> {
+  userAccessToken = token;
+  userAccessTokenExpiresAt = token ? expiresAt ?? 0 : 0;
 }
 export function setRefreshToken(token: string | null) {
-  refreshToken = token;
+  userRefreshToken = token;
 }
 export function setAuthFailureHandler(handler: (() => void) | null) {
   onAuthenticationFailure = handler;
 }
 export function getAuthToken(): string | null {
-  return authToken;
+  return userAccessToken;
 }
 
 /* ---------- Session context bridge ---------- */
@@ -493,9 +508,9 @@ function isTokenExpired(token: string): boolean {
   }
 }
 
-function isCurrentTokenExpired(token: string): boolean {
-  if (authTokenExpiresAt > 0)
-    return Date.now() >= authTokenExpiresAt - TOKEN_EXPIRY_BUFFER_S * 1000;
+function isCurrentTokenExpired(token: string, expiresAt = 0): boolean {
+  if (expiresAt > 0)
+    return Date.now() >= expiresAt - TOKEN_EXPIRY_BUFFER_S * 1000;
   return isTokenExpired(token);
 }
 
@@ -508,7 +523,7 @@ async function refreshAccessToken(suppressAutoReport = false): Promise<string> {
   refreshPromise = (async () => {
     let requestHeaders: Record<string, string> = {};
     try {
-      if (!refreshToken) throw new ApiError(401, undefined, 'No refresh token');
+      if (!userRefreshToken) throw new ApiError(401, undefined, 'No refresh token');
       const timestamp = Math.floor(Date.now() / 1000).toString();
       const {
         ciphertext: encryptedBody,
@@ -516,7 +531,7 @@ async function refreshAccessToken(suppressAutoReport = false): Promise<string> {
         ephemeralPriv,
         ephemeralPublicKey,
       } = await encryptPayload(
-        JSON.stringify({ refresh_token: refreshToken }),
+        JSON.stringify({ refresh_token: userRefreshToken }),
         timestamp
       );
       const requestId = generateRequestId();
@@ -573,12 +588,12 @@ async function refreshAccessToken(suppressAutoReport = false): Promise<string> {
       if (!response.ok || !body?.access_token || !body?.refresh_token) {
         throw new ApiError(response.status, body, 'Token refresh failed');
       }
-      await setAuthToken(body.access_token);
-      authTokenExpiresAt =
+      const expiresAt =
         typeof body.expires_in === 'number' && body.expires_in > 0
           ? Date.now() + body.expires_in * 1000
           : 0;
-      refreshToken = body.refresh_token;
+      await setAuthToken(body.access_token, expiresAt);
+      userRefreshToken = body.refresh_token;
       return body.access_token;
     } catch (err) {
       if (!suppressAutoReport && err instanceof ApiError)
@@ -592,13 +607,6 @@ async function refreshAccessToken(suppressAutoReport = false): Promise<string> {
           response: err.body,
           source: 'token-refresh',
         });
-      if (
-        err instanceof ApiError &&
-        err.status !== 0 &&
-        onAuthenticationFailure
-      ) {
-        onAuthenticationFailure();
-      }
       throw err;
     } finally {
       refreshPromise = null;
@@ -631,9 +639,13 @@ export async function getOnboardingApprovalRequires(): Promise<boolean> {
   );
 }
 
-/** Encrypts the client proof value to the configured server ECDH key, then
- * exchanges the bootstrap envelope before any bearer token is available. */
-export async function bootstrapClient(
+function isLoginPage(): boolean {
+  return typeof window !== 'undefined' &&
+    window.location.pathname.replace(/\/+$/, '') === '/login';
+}
+
+/** Encrypts client proof and exchanges bootstrap data only while Login is active. */
+async function bootstrapClient(
   suppressAutoReport = false
 ): Promise<ClientConfig> {
   const url = apiUrl('/v1/config/sync');
@@ -644,6 +656,10 @@ export async function bootstrapClient(
   let exchangeRecorded = false;
   let requestHeaders: Record<string, string> = {};
   try {
+    if (!isLoginPage())
+      throw new ApiError(401, undefined, 'Config sync is available only on the Login page');
+    if (userAccessToken)
+      throw new ApiError(401, undefined, 'Config sync is not available during an authenticated session');
     if (!CLIENT_ID)
       throw new ApiError(0, undefined, 'VITE_CLIENT_ID is not configured');
     const timestamp = Math.floor(Date.now() / 1000).toString();
@@ -779,13 +795,12 @@ export async function bootstrapClient(
       String(demoConfig?.is_allowed === true)
     );
 
-    await setAuthToken(config.access_token);
-    authTokenExpiresAt =
+    syncAccessToken = config.access_token;
+    syncAccessTokenExpiresAt =
       typeof config.expires_in === 'number' && config.expires_in > 0
         ? Date.now() + config.expires_in * 1000
         : 0;
-    if (typeof config.refresh_token === 'string')
-      setRefreshToken(config.refresh_token);
+    await secureLocalStorageSet(SYNC_TOKEN_KEY, config.access_token);
     return config;
   } catch (error) {
     const apiError =
@@ -834,57 +849,73 @@ export async function bootstrapClient(
   }
 }
 
-let storedTokenLoadPromise: Promise<void> | null = null;
-let startupBootstrapPromise: Promise<ClientConfig> | null = null;
+let storedSyncTokenLoadPromise: Promise<string | null> | null = null;
 
-/** Always perform a fresh client config sync once for this application startup. */
-export function initializeClientAuthentication(): Promise<ClientConfig> {
-  if (!startupBootstrapPromise) {
-    authToken = null;
-    refreshToken = null;
-    startupBootstrapPromise = bootstrapWithResilience();
+/** Ensures Login has a valid pre-login token before any anonymous API request is sent. */
+export async function ensureLoginSyncToken(): Promise<string> {
+  if (!isLoginPage())
+    throw new ApiError(401, undefined, 'Pre-login requests require the Login page');
+  if (userAccessToken)
+    throw new ApiError(401, undefined, 'An authenticated session is already active');
+
+  if (!syncAccessToken && !storedSyncTokenLoadPromise) {
+    storedSyncTokenLoadPromise = secureLocalStorageGet(SYNC_TOKEN_KEY).then(
+      async (token) => {
+        if (token) syncAccessToken = token;
+        // secureLocalStorageGet supports legacy plaintext migration; rewrite
+        // the value through the encrypted setter before using it.
+        if (token) await secureLocalStorageSet(SYNC_TOKEN_KEY, token);
+        return token;
+      }
+    );
   }
-  return startupBootstrapPromise;
+  const storedToken = syncAccessToken ??
+    (storedSyncTokenLoadPromise ? await storedSyncTokenLoadPromise : null);
+  if (
+    storedToken &&
+    !isCurrentTokenExpired(storedToken, syncAccessTokenExpiresAt)
+  ) {
+    syncAccessToken = storedToken;
+    return storedToken;
+  }
+
+  const config = await bootstrapWithResilience();
+  return config.access_token;
 }
 
-/** Resets the startup circuit only when the user explicitly chooses Retry. */
-export function retryClientAuthentication(): Promise<ClientConfig> {
+/** Login page mount entry point; the resilience circuit deduplicates concurrent callers. */
+export function initializeLoginConfigSync(): Promise<string> {
+  if (!isLoginPage())
+    return Promise.reject(
+      new ApiError(401, undefined, 'Config sync is available only on Login')
+    );
+  if (userAccessToken)
+    return Promise.reject(
+      new ApiError(401, undefined, 'Config sync is not available during an authenticated session')
+    );
+  return bootstrapWithResilience().then((config) => config.access_token);
+}
+
+/** Explicit user Retry is the only operation that clears the sync circuit. */
+export async function retryLoginConfigSync(): Promise<string> {
+  if (!isLoginPage())
+    throw new ApiError(401, undefined, 'Config sync retry is available only on Login');
   configBootstrapCircuit.reset();
-  startupBootstrapPromise = null;
   configFailureReported = false;
+  storedSyncTokenLoadPromise = null;
+  syncAccessToken = null;
+  syncAccessTokenExpiresAt = 0;
   try {
     sessionStorage.removeItem(CONFIG_CIRCUIT_KEY);
   } catch {
     /* storage may be disabled */
   }
-  authToken = null;
-  refreshToken = null;
-  return initializeClientAuthentication();
-}
-
-export async function ensureClientAuthenticated(
-  suppressAutoReport = false
-): Promise<void> {
-  if (!authToken && !storedTokenLoadPromise) {
-    storedTokenLoadPromise = (async () => {
-      const storedToken = await secureLocalStorageGet(ACCESS_TOKEN_STORAGE_KEY);
-
-      if (storedToken) {
-        authToken = storedToken;
-        if (
-          !localStorage.getItem(ACCESS_TOKEN_STORAGE_KEY)?.startsWith('enc:v1:')
-        ) {
-          await secureLocalStorageSet(ACCESS_TOKEN_STORAGE_KEY, storedToken);
-        }
-      }
-    })().finally(() => {
-      storedTokenLoadPromise = null;
-    });
+  try {
+    secureLocalStorageRemove(SYNC_TOKEN_KEY);
+  } catch {
+    /* Continue with a fresh sync even if the old value cannot be cleared. */
   }
-  if (storedTokenLoadPromise) await storedTokenLoadPromise;
-  if (!authToken || isCurrentTokenExpired(authToken)) {
-    await bootstrapWithResilience(suppressAutoReport);
-  }
+  return bootstrapWithResilience().then((config) => config.access_token);
 }
 
 /* ---------- Core request plumbing ---------- */
@@ -964,14 +995,15 @@ function setHeader(
 
 /* ---------- Interceptor pipeline stages ---------- */
 
-function applyAuthHeaders(headers: Record<string, string>): {
+function applyAuthHeaders(
+  headers: Record<string, string>,
+  accessToken: string
+): {
   headers: Record<string, string>;
   timestamp: string;
 } {
   const next = { ...headers };
-  if (authToken && !next['Authorization']) {
-    next['Authorization'] = `Bearer ${authToken}`;
-  }
+  setHeader(next, 'Authorization', `Bearer ${accessToken}`);
   const timestamp = Math.floor(Date.now() / 1000).toString();
   // These values identify one wire attempt, so replace caller-supplied or
   // previous-attempt values every time the interceptor runs.
@@ -1265,28 +1297,57 @@ async function requestOnce<T>(
   const url = buildUrl(path, options.query);
   const init = options as InternalRequest;
   try {
-    if (!authToken || isCurrentTokenExpired(authToken))
-      await ensureClientAuthenticated(
-        options.reportErrors === false || isBugReportRequest(url)
-      );
-    const { headers, timestamp } = applyAuthHeaders({ ...init.headers });
+    let accessToken: string;
+    if (userAccessToken) {
+      if (isCurrentTokenExpired(userAccessToken, userAccessTokenExpiresAt)) {
+        if (!userRefreshToken) {
+          onAuthenticationFailure?.();
+          throw new ApiError(401, undefined, 'User session access token has expired');
+        }
+        try {
+          accessToken = await refreshAccessToken(true);
+        } catch (refreshError) {
+          onAuthenticationFailure?.();
+          throw refreshError;
+        }
+      } else {
+        accessToken = userAccessToken;
+      }
+    } else {
+      accessToken = await ensureLoginSyncToken();
+    }
+    const { headers, timestamp } = applyAuthHeaders(
+      { ...init.headers },
+      accessToken
+    );
     init.headers = headers;
     const response = await executeWithInterceptors<T>(url, init, timestamp);
-    if (response.status === 401 && !init._retry) {
-      init._retry = true;
-      if (refreshToken)
-        await refreshAccessToken(
-          options.reportErrors === false || isBugReportRequest(url)
+    if (response.status === 401 && userAccessToken) {
+      if (!init._retry && userRefreshToken) {
+        init._retry = true;
+        try {
+          await refreshAccessToken(true);
+        } catch (refreshError) {
+          onAuthenticationFailure?.();
+          throw refreshError;
+        }
+        const refreshedToken = userAccessToken;
+        if (!refreshedToken) {
+          onAuthenticationFailure?.();
+          throw new ApiError(401, response.data, 'User session refresh failed');
+        }
+        const retry = applyAuthHeaders({ ...init.headers }, refreshedToken);
+        init.headers = retry.headers;
+        const retriedResponse = await executeWithInterceptors<T>(
+          url,
+          init,
+          retry.timestamp
         );
-      else {
-        await setAuthToken(null);
-        await ensureClientAuthenticated(
-          options.reportErrors === false || isBugReportRequest(url)
-        );
+        if (retriedResponse.status === 401) onAuthenticationFailure?.();
+        return retriedResponse;
       }
-      const refreshed = applyAuthHeaders({ ...init.headers });
-      init.headers = refreshed.headers;
-      return await executeWithInterceptors<T>(url, init, refreshed.timestamp);
+      // Never retry a user-session failure using the pre-login sync token.
+      onAuthenticationFailure?.();
     }
     return response;
   } catch (e) {

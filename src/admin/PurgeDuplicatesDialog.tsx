@@ -1,18 +1,17 @@
-import { useEffect, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { AlertTriangle, Loader2, ShieldCheck } from 'lucide-react';
 import type { PurgeDuplicatesResult } from '../types/bugtypes';
 import { adminApi } from '../hooks/useAdminApi';
 import { dateTime } from '../shared/format';
 import { notify } from '../services';
 import { Modal } from './Modal';
-
-const toLocalInput = (d: Date) => {
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-};
-
-/** Local datetime-local input value → ISO 8601. */
-const toIso = (value: string) => new Date(value).toISOString();
+import {
+  DateTimeRangePicker,
+  formatDuration,
+  lastDays,
+  type DateTimeRange,
+} from '../components/layout/DateTimeRangePicker';
+import '../styles/purgeDuplicatesDialog.css';
 
 const BANNER =
   'Consolidates all duplicate bug logs with identical error fingerprints within the selected date range into a single canonical record (preserving total occurrence count and latest metadata) and purges redundant duplicates. This cannot be undone.';
@@ -20,6 +19,8 @@ const BANNER =
 /**
  * Date-range deduplication: merges duplicate bug reports with identical error
  * fingerprints into one canonical record per fingerprint.
+ *
+ * Flow: pick range -> review & acknowledge -> run -> result.
  */
 export function PurgeDuplicatesDialog({
   onClose,
@@ -29,32 +30,31 @@ export function PurgeDuplicatesDialog({
   onPurged: (result: PurgeDuplicatesResult) => void;
 }) {
   const now = useRef(new Date());
-  const [from, setFrom] = useState(
-    toLocalInput(new Date(now.current.getTime() - 7 * 86_400_000))
+  const [range, setRange] = useState<DateTimeRange>(() =>
+    lastDays(now.current, 7)
   );
-  const [to, setTo] = useState(toLocalInput(now.current));
-  const [rangeError, setRangeError] = useState('');
   const [phase, setPhase] = useState<'form' | 'confirm' | 'running'>('form');
+  const [acknowledged, setAcknowledged] = useState(false);
   const [result, setResult] = useState<PurgeDuplicatesResult | null>(null);
 
-  const fromIso = from ? toIso(from) : null;
-  const toIsoValue = to ? toIso(to) : null;
+  const fromIso = range.start.toISOString();
+  const toIso = range.end.toISOString();
+  const span = formatDuration(range.end.getTime() - range.start.getTime());
 
-  useEffect(() => {
-    setRangeError(
-      fromIso && toIsoValue && fromIso > toIsoValue
-        ? 'The start of the range must be before the end.'
-        : ''
-    );
-  }, [fromIso, toIsoValue]);
+  const rangeError = useMemo(() => {
+    if (range.start >= range.end)
+      return 'The start of the range must be before the end.';
+    if (range.end > now.current)
+      return "The end of the range can't be in the future.";
+    return '';
+  }, [range]);
 
   const run = async () => {
-    if (!fromIso || !toIsoValue) return;
     setPhase('running');
     try {
       const r = await adminApi.purgeDuplicates({
         fromDate: fromIso,
-        toDate: toIsoValue,
+        toDate: toIso,
       });
       setResult(r);
       onPurged(r);
@@ -62,6 +62,7 @@ export function PurgeDuplicatesDialog({
       notify.error("Couldn't purge duplicate logs. Nothing was changed.", {
         reportable: false,
       });
+      setAcknowledged(false);
       setPhase('form');
     }
   };
@@ -75,8 +76,10 @@ export function PurgeDuplicatesDialog({
       }}
     >
       {result ? (
-        <div className="ad-purge-done" role="status">
-          <ShieldCheck aria-hidden="true" />
+        <div className="pd-done" role="status">
+          <span className="pd-done-icon" aria-hidden="true">
+            <ShieldCheck />
+          </span>
           <p>
             <strong>
               {result.purged} duplicate record{result.purged === 1 ? '' : 's'}
@@ -94,33 +97,60 @@ export function PurgeDuplicatesDialog({
             </button>
           </div>
         </div>
+      ) : phase === 'running' ? (
+        <p className="pd-running" role="status">
+          <Loader2 className="spin" aria-hidden="true" /> Purging duplicates…
+        </p>
       ) : phase === 'confirm' ? (
-        <div className="ad-purge-confirm">
-          <div className="ad-purge-banner" role="note">
+        <div className="pd">
+          <div className="pd-banner pd-banner--danger" role="note">
             <AlertTriangle aria-hidden="true" />
             <p>{BANNER}</p>
           </div>
-          <dl className="ad-purge-range">
+
+          <dl className="pd-summary">
             <div>
               <dt>From</dt>
-              <dd>{fromIso && dateTime(fromIso)}</dd>
+              <dd>{dateTime(fromIso)}</dd>
             </div>
             <div>
               <dt>To</dt>
-              <dd>{toIsoValue && dateTime(toIsoValue)}</dd>
+              <dd>{dateTime(toIso)}</dd>
+            </div>
+            <div>
+              <dt>Span</dt>
+              <dd>{span}</dd>
             </div>
           </dl>
+
+          <label className="pd-ack">
+            <input
+              type="checkbox"
+              data-autofocus
+              checked={acknowledged}
+              onChange={(e) => setAcknowledged(e.target.checked)}
+            />
+            <span>
+              I understand this permanently removes duplicate records in this
+              range and can't be undone.
+            </span>
+          </label>
+
           <div className="ad-modal-foot">
             <button
               type="button"
               className="ad-btn ghost"
-              onClick={() => setPhase('form')}
+              onClick={() => {
+                setAcknowledged(false);
+                setPhase('form');
+              }}
             >
               Back
             </button>
             <button
               type="button"
               className="ad-btn danger"
+              disabled={!acknowledged}
               onClick={() => void run()}
             >
               <AlertTriangle aria-hidden="true" /> Purge duplicates
@@ -128,37 +158,24 @@ export function PurgeDuplicatesDialog({
           </div>
         </div>
       ) : (
-        <div className="ad-purge-form">
-          <div className="ad-purge-banner" role="note">
+        <div className="pd">
+          <div className="pd-banner" role="note">
             <AlertTriangle aria-hidden="true" />
             <p>{BANNER}</p>
           </div>
-          <div className="ad-form">
-            <label>
-              From date &amp; time
-              <input
-                type="datetime-local"
-                data-autofocus
-                value={from}
-                max={to || undefined}
-                onChange={(e) => setFrom(e.target.value)}
-              />
-            </label>
-            <label>
-              To date &amp; time
-              <input
-                type="datetime-local"
-                value={to}
-                min={from || undefined}
-                onChange={(e) => setTo(e.target.value)}
-              />
-            </label>
-            {rangeError && (
-              <p className="ad-err" role="alert">
-                {rangeError}
-              </p>
-            )}
-          </div>
+
+          <DateTimeRangePicker
+            value={range}
+            onChange={setRange}
+            max={now.current}
+          />
+
+          {rangeError ? (
+            <p className="pd-error" role="alert">
+              {rangeError}
+            </p>
+          ) : null}
+
           <div className="ad-modal-foot">
             <button type="button" className="ad-btn ghost" onClick={onClose}>
               Cancel
@@ -166,18 +183,13 @@ export function PurgeDuplicatesDialog({
             <button
               type="button"
               className="ad-btn danger"
-              disabled={!fromIso || !toIsoValue || !!rangeError}
+              disabled={!!rangeError}
               onClick={() => setPhase('confirm')}
             >
               Review purge
             </button>
           </div>
         </div>
-      )}
-      {phase === 'running' && (
-        <p className="ad-purge-running" role="status">
-          <Loader2 className="spin" aria-hidden="true" /> Purging duplicates…
-        </p>
       )}
     </Modal>
   );

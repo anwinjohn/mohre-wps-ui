@@ -12,6 +12,7 @@ import {
   setSessionContext,
   setAuthToken,
   setRefreshToken,
+  setAuthFailureHandler,
   silentTokenRefresh,
 } from '../services/apiClient';
 import { authenticateUser } from '../services/authApi';import { getUserAccess } from '../services/accessApi';
@@ -118,7 +119,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     void loadUserSession().then((restored) => {
       if (!active) return;
       if (restored) {
-        void setAuthToken(restored.token.accessToken);
+        void setAuthToken(
+          restored.token.accessToken,
+          Date.parse(restored.token.expiresAt)
+        );
+        setRefreshToken(restored.token.refreshToken ?? null);
         setSession(restored);
         setStatus('authenticated');
       } else {
@@ -232,7 +237,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     const selected = pickInitialOrganization(next.organizations);
     const stored: UserSession = { ...next, selectedOrganization: selected };
     await persistUserSession(stored);
-    await setAuthToken(next.token.accessToken);
+    await setAuthToken(next.token.accessToken, Date.parse(next.token.expiresAt));
+    setRefreshToken(next.token.refreshToken ?? null);
     setSession(stored);
     setStatus('authenticated');
     setPostLoginResolved(true);
@@ -307,6 +313,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       }
     }
   }, []);
+
+  useEffect(() => {
+    setAuthFailureHandler(() => {
+      void signOut('session_expired');
+    });
+    return () => setAuthFailureHandler(null);
+  }, [signOut]);
 
   const staySignedIn = useCallback(() => {
     markActive();

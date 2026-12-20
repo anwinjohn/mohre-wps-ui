@@ -1,0 +1,172 @@
+/* Purge duplicates dialog. Buttons and the footer keep your ad-btn / ad-modal-foot styles. */
+
+.pd {
+  --pd-ink: #0f1e33;
+  --pd-soft: #5a6a80;
+  --pd-line: rgba(15, 30, 51, 0.14);
+  --pd-wash: rgba(15, 30, 51, 0.05);
+  --pd-danger: #b42318;
+
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  color: var(--pd-ink);
+}
+
+/* ---------- Warning banner ---------- */
+
+.pd-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid #f0d9a8;
+  border-radius: 12px;
+  background: #fff6e5;
+  color: #6b4a00;
+}
+
+.pd-banner p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.pd-banner svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  margin-top: 1px;
+}
+
+.pd-banner--danger {
+  border-color: #f3c3bd;
+  background: #fdecea;
+  color: #7a1d14;
+}
+
+/* ---------- Validation ---------- */
+
+.pd-error {
+  margin: -4px 0 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--pd-danger);
+}
+
+/* ---------- Review step ---------- */
+
+.pd-summary {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  gap: 1px;
+  margin: 0;
+  overflow: hidden;
+  border: 1px solid var(--pd-line);
+  border-radius: 14px;
+  background: var(--pd-line);
+}
+
+.pd-summary > div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 14px;
+  background: #fff;
+}
+
+.pd-summary dt {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--pd-soft);
+}
+
+.pd-summary dd {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.pd-ack {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--pd-line);
+  border-radius: 12px;
+  background: var(--pd-wash);
+  font-size: 13px;
+  line-height: 1.5;
+  cursor: pointer;
+}
+
+.pd-ack input {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  margin: 1px 0 0;
+  accent-color: var(--pd-ink);
+}
+
+.pd-ack:has(input:focus-visible) {
+  outline: 2px solid var(--pd-ink);
+  outline-offset: 2px;
+}
+
+/* ---------- Running / done ---------- */
+
+.pd-running {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin: 0;
+  padding: 40px 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.pd-running svg {
+  width: 18px;
+  height: 18px;
+}
+
+.pd-done {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  text-align: center;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.pd-done p {
+  margin: 0;
+}
+
+.pd-done-icon {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: #e7f5ec;
+  color: #146c3a;
+}
+
+.pd-done-icon svg {
+  width: 26px;
+  height: 26px;
+}
+
+@media (max-width: 480px) {
+  .pd-summary {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .pd-summary > div:last-child {
+    grid-column: 1 / -1;
+  }
+}
