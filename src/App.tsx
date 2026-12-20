@@ -3,6 +3,7 @@ import { BrowserRouter, useLocation } from 'react-router-dom';
 import { SessionProvider } from './context/SessionContext';
 import { RbacProvider } from './context/RbacContext';
 import AppRoutes from './routing/AppRoutes';
+import { SessionTimeoutWarning } from './components/session/SessionTimeoutWarning';
 import { useLoading } from './services';
 import {
   initializeClientAuthentication,
@@ -88,6 +89,8 @@ export default function App() {
     <SessionProvider>
       <RbacProvider>
         <Shell />
+        {/* Inside the session tree: the timeout modal reads the session. */}
+        <SessionTimeoutWarning />
       </RbacProvider>
     </SessionProvider>
   );
