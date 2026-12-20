@@ -158,9 +158,18 @@
     0 0 0 1px rgba(18, 63, 97, 0.04),
     inset 0 1px 0 #fff;
 }
-.ad-detail-pane.ad-full {
-  min-height: 60vh;
-  overflow: hidden;
+.ad-main.has-sel .ad-inbox-pane {
+  animation: ad-pane-in 0.22s ease;
+}
+@keyframes ad-pane-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
 
 /* command card */
@@ -226,7 +235,12 @@
   flex-direction: column;
   overflow: hidden;
   min-height: 50vh;
-  width: 1300px;
+  width: 100%;
+  max-width: 100%;
+  animation: ad-pane-in 0.22s ease;
+}
+.ad-main.has-sel .ad-inbox-pane {
+  animation: none;
 }
 .ad-inbox-pane .ad-err {
   padding: 10px 16px 0;
@@ -584,7 +598,7 @@
   padding: 20px 24px 14px;
 }
 .ad-back {
-  display: none;
+  display: inline-flex;
   margin-bottom: 10px;
 }
 .ad-id {
@@ -1270,6 +1284,10 @@
 
 @media (prefers-reduced-motion: reduce) {
   .spin {
+    animation: none;
+  }
+  .ad-inbox-pane,
+  .ad-detail-pane.ad-full {
     animation: none;
   }
   .ad-call-head > svg,

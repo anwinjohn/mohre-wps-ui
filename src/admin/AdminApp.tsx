@@ -253,36 +253,7 @@ export default function AdminApp() {
   return (
     <div className="a-page">
       <main className={`ad-main${selected ? ' has-sel' : ''}`}>
-        {selected ? (
-          <section
-            className="ad-detail-pane ad-full"
-            aria-label="Report details"
-          >
-            <ReportDetail
-              id={selected}
-              onChanged={refresh}
-              onBack={() => select(null)}
-              onNavigate={(dir) => {
-                const idx =
-                  data?.items.findIndex((x) => x.id === selected) ?? -1;
-                if (idx < 0 || !data) return;
-                const next = data.items[idx + dir];
-                if (next) select(next.id);
-              }}
-              hasPrev={
-                !!data &&
-                (data.items.findIndex((x) => x.id === selected) ?? -1) > 0
-              }
-              hasNext={
-                !!data &&
-                data.items.findIndex((x) => x.id === selected) <
-                  data.items.length - 1
-              }
-            />
-          </section>
-        ) : (
-          <>
-            <section className="ad-command" aria-label="Triage controls">
+        <section className="ad-command" aria-label="Triage controls">
               <div className="ad-command-row">
                 <label className="ad-search">
                   <Search aria-hidden="true" />
@@ -416,9 +387,37 @@ export default function AdminApp() {
                   </label>
                 </div>
               </div>
-            </section>
+        </section>
 
-            <section className="ad-inbox-pane" aria-label="Reported issues">
+        {selected ? (
+          <section
+            className="ad-detail-pane ad-full"
+            aria-label="Report details"
+          >
+            <ReportDetail
+              id={selected}
+              onChanged={refresh}
+              onBack={() => select(null)}
+              onNavigate={(dir) => {
+                const idx =
+                  data?.items.findIndex((x) => x.id === selected) ?? -1;
+                if (idx < 0 || !data) return;
+                const next = data.items[idx + dir];
+                if (next) select(next.id);
+              }}
+              hasPrev={
+                !!data &&
+                (data.items.findIndex((x) => x.id === selected) ?? -1) > 0
+              }
+              hasNext={
+                !!data &&
+                data.items.findIndex((x) => x.id === selected) <
+                  data.items.length - 1
+              }
+            />
+          </section>
+        ) : (
+          <section className="ad-inbox-pane" aria-label="Reported issues">
               {error && (
                 <p className="ad-err" role="alert">
                   {error}{' '}
@@ -476,8 +475,7 @@ export default function AdminApp() {
                   </button>
                 </span>
               </footer>
-            </section>
-          </>
+          </section>
         )}
       </main>
       {purgeOpen && (
