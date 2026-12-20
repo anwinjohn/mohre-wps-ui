@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Mail, MessageSquare, Plus, Pencil, Trash2, Eye, Save } from 'lucide-react';
 import { useSession } from '../context/SessionContext';
+import { beginCriticalOperation, endCriticalOperation } from '../services/sessionActivityService';
 import { permissionGuard } from '../services/permissionGuard';
 import {
   ConfirmDialog,
@@ -417,6 +418,7 @@ function TemplateEditor({
     if (validationErrors.length) return;
 
     setBusy(true);
+    beginCriticalOperation();
     try {
       if (draft.id) await notificationApi.updateTemplate(draft.id, input);
       else await notificationApi.createTemplate(input);
@@ -424,6 +426,7 @@ function TemplateEditor({
     } catch (error) {
       setApiError(error instanceof Error ? error.message : 'Could not save template.');
     } finally {
+      endCriticalOperation();
       setBusy(false);
     }
   }

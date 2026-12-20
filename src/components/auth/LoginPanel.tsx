@@ -22,9 +22,11 @@ type LoginPanelProps = {
     password: string,
     captchaToken?: string
   ) => void | Promise<void>;
+  /** Contextual notice shown above the form (e.g. signed out due to inactivity). */
+  notice?: string;
 };
 
-export default function LoginPanel({ onLogin }: LoginPanelProps) {
+export default function LoginPanel({ onLogin, notice }: LoginPanelProps) {
   const [mode, setMode] = useState<LoginMode>('login');
   const [showPassword, setShowPassword] = useState(false);
   const [email, setEmail] = useState('');
@@ -114,6 +116,12 @@ export default function LoginPanel({ onLogin }: LoginPanelProps) {
             <p className="intro">
               Log in to track salary processing and access MoHRE services.
             </p>
+
+            {notice && (
+              <p className="form-message" role="status">
+                {notice}
+              </p>
+ )}
 
             <form autoComplete="off" onSubmit={submit} noValidate>
               <label className={`field${emailInvalid ? ' is-invalid' : ''}`}>

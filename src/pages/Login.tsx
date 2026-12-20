@@ -10,11 +10,28 @@ import {
 import { HOME_PATH } from '../routing/routes';
 
 export default function LoginPage() {
-  const { status, organizations, selectedOrganization, completeLogin } =
+  const { status, organizations, selectedOrganization, completeLogin, signOut } =
     useSession();
   const navigate = useNavigate();
   const location = useLocation();
   const from = (location.state as { from?: string } | null)?.from;
+
+  // Shows "Signed out due to inactivity" when redirected with that reason.
+  const signOutNotice =
+    new URLSearchParams(location.search).get('reason') === 'inactivity_timeout'
+      ? 'You were signed out after 15 minutes of inactivity. Sign in again to continue.'
+      : '';
+
+  // A back-button revisit must not resurrect the cleared session: drop any
+  // stale sign-out flag and make sure the route stays anonymous.
+  useEffect(() => {
+    const reason = sessionStorage.getItem('wps_signout_reason');
+    if (!reason) return;
+    sessionStorage.removeItem('wps_signout_reason');
+    if (reason === 'inactivity_timeout' && status === 'authenticated') {
+      void signOut();
+    }
+  }, [status, signOut]);
 
   // Already signed in (e.g. a restored session): route per the decision matrix.
   useEffect(() => {
@@ -24,7 +41,7 @@ export default function LoginPage() {
     navigate(needsPicker ? ORGANISATION_PICKER_PATH : from || HOME_PATH, {
       replace: true,
     });
-  }, [status, organizations, selectedOrganization, completeLogin, navigate, from]);
+  }, [status, organizations, selectedOrganization, navigate, from]);
 
   const handleLogin = async (email: string, password: string) => {
     const session = await signInWithCredentials(email, password);
@@ -36,7 +53,7 @@ export default function LoginPage() {
 
   return (
     <div className="page-shell">
-      <LoginPanel onLogin={handleLogin} />
+      <LoginPanel onLogin={handleLogin} notice={signOutNotice} />
       <InfoPanel />
     </div>
   );

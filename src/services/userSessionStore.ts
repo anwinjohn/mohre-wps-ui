@@ -75,3 +75,19 @@ export async function clearUserSession(): Promise<void> {
   );
   secureLocalStorageRemove(SESSION_KEY);
 }
+
+/** Replaces the session's token payload after a silent refresh and persists it. */
+export function updateSessionToken(
+  session: UserSession,
+  next: { accessToken: string; expiresAt: string; refreshToken?: string }
+): UserSession {
+  return {
+    ...session,
+    token: {
+      tokenType: 'Bearer',
+      accessToken: next.accessToken,
+      expiresIn: Math.max(0, Math.round((Date.parse(next.expiresAt) - Date.now()) / 1000)),
+      expiresAt: next.expiresAt,
+    },
+  };
+}

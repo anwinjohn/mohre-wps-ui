@@ -9,6 +9,7 @@ import ResumeStep from './ResumeStep';
 import OtpStep from './OtpStep';
 import { errMsg } from './fields';
 import { draftStore, onboardingApi } from '../../services/onboardingApi';
+import { beginCriticalOperation, endCriticalOperation } from '../../services/sessionActivityService';
 import {
   STEP_LABELS,
   STEP_NUMBER,
@@ -400,16 +401,21 @@ export default function OnboardingWizard({
           draft={draft}
           onEdit={() => dispatch({ type: 'go', view: 'company' })}
           onSubmit={async () => {
-            const { reference } = await onboardingApi.submit({
-              draftId: draft.draftId,
-              approval_flag: approvalFlag,
-            });
-            await draftStore.clear();
-            dispatch({
-              type: 'go',
-              view: 'submitted',
-              draft: { ...draft, reference },
-            });
+            beginCriticalOperation();
+            try {
+              const { reference } = await onboardingApi.submit({
+                draftId: draft.draftId,
+                approval_flag: approvalFlag,
+              });
+              await draftStore.clear();
+              dispatch({
+                type: 'go',
+                view: 'submitted',
+                draft: { ...draft, reference },
+              });
+            } finally {
+              endCriticalOperation();
+            }
           }}
         />
       )}

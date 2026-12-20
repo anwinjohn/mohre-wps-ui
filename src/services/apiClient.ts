@@ -127,6 +127,36 @@ let refreshToken: string | null = null;
 let onAuthenticationFailure: (() => void) | null = null;
 let refreshPromise: Promise<string> | null = null;
 
+/** ISO timestamp of the current access token's expiry, if known. */
+export function getAuthTokenExpiresAt(): number {
+  return authTokenExpiresAt;
+}
+
+/**
+ * Proactive silent refresh for the activity layer: returns the new token
+ * payload only when a refresh actually ran (token within 2 minutes of
+ * expiring and a refresh token exists). Single-flight via refreshPromise.
+ */
+export async function silentTokenRefresh(
+  currentExpiresAtIso: string
+): Promise<{ accessToken: string; expiresAt: string; refreshToken?: string } | null> {
+  if (!refreshToken) return null;
+  const expiry =
+    authTokenExpiresAt > 0 ? authTokenExpiresAt : Date.parse(currentExpiresAtIso);
+  if (Number.isNaN(expiry)) return null;
+  if (expiry - Date.now() > 2 * 60 * 1000) return null;
+  const token = await refreshAccessToken(true);
+  const refreshedExpiry = authTokenExpiresAt;
+  return {
+    accessToken: token,
+    expiresAt:
+      refreshedExpiry > 0
+        ? new Date(refreshedExpiry).toISOString()
+        : new Date(Date.now() + 15 * 60 * 1000).toISOString(),
+    refreshToken: refreshToken ?? undefined,
+  };
+}
+
 export async function setAuthToken(token: string | null): Promise<void> {
   authToken = token;
   authTokenExpiresAt = 0;
@@ -534,12 +564,20 @@ async function refreshAccessToken(suppressAutoReport = false): Promise<string> {
           )
         : parsed;
       const body = decrypted as
-        | { access_token?: string; refresh_token?: string }
+        | {
+            access_token?: string;
+            refresh_token?: string;
+            expires_in?: number;
+          }
         | undefined;
       if (!response.ok || !body?.access_token || !body?.refresh_token) {
         throw new ApiError(response.status, body, 'Token refresh failed');
       }
       await setAuthToken(body.access_token);
+      authTokenExpiresAt =
+        typeof body.expires_in === 'number' && body.expires_in > 0
+          ? Date.now() + body.expires_in * 1000
+          : 0;
       refreshToken = body.refresh_token;
       return body.access_token;
     } catch (err) {

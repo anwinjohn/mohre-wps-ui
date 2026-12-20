@@ -11,7 +11,6 @@ import {
 import { createPortal } from 'react-dom';
 import {
   Bell,
-  Building2,
   Check,
   Loader2,
   Lock,
@@ -605,7 +604,6 @@ export function HeaderActions({
   const { selectedOrganization } = useSession();
   const [switchOpen, setSwitchOpen] = useState(false);
 
-  const orgName = selectedOrganization?.name ?? 'Select organization';
   const orgLabel = selectedOrganization
     ? `${selectedOrganization.code} — ${selectedOrganization.name}`
     : 'No organization selected';

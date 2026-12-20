@@ -12,6 +12,7 @@ import {
   setSessionContext,
   setAuthToken,
   setRefreshToken,
+  silentTokenRefresh,
 } from '../services/apiClient';
 import { authenticateUser } from '../services/authApi';import { getUserAccess } from '../services/accessApi';
 import { loader } from '../services/loader/loaderService';
@@ -21,8 +22,16 @@ import {
   isTokenExpired,
   loadUserSession,
   persistUserSession,
+  updateSessionToken,
   type UserSession,
 } from '../services/userSessionStore';
+import {
+  configureSessionActivity,
+  isUserActive,
+  markActive,
+  startSessionActivityTracking,
+  stopSessionActivityTracking,
+} from '../services/sessionActivityService';
 import type { OrganizationSummary } from '../types/login';
 import type { OrganizationAccess } from '../types/access';
 import { bugReport } from '../services/bugReportService';
@@ -53,6 +62,8 @@ export interface SessionContextValue {
   switchOrganization: (org: OrganizationSummary) => Promise<string>;
   /** Re-fetches access for the current selection (e.g. after an error). */
   retryAccess: () => Promise<void>;
+  /** Resets the idle clock and silently refreshes the access token if due. */
+  staySignedIn: () => void;
   signOut: () => Promise<void>;
 }
 
@@ -279,7 +290,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     if (userId && organizationId) await fetchAccess(userId, organizationId);
   }, [userId, organizationId, fetchAccess]);
 
-  const signOut = useCallback(async () => {
+  const signOut = useCallback(async (reason?: string) => {
+    stopSessionActivityTracking();
     await clearUserSession();
     await setAuthToken(null);
     setRefreshToken(null);
@@ -287,7 +299,67 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setStatus('anonymous');
     setPostLoginResolved(false);
     loader.reset();
+    if (reason) {
+      try {
+        sessionStorage.setItem('wps_signout_reason', reason);
+      } catch {
+        /* session storage may be disabled */
+      }
+    }
   }, []);
+
+  const staySignedIn = useCallback(() => {
+    markActive();
+    setSession((current) => {
+      if (!current) return current;
+      void silentTokenRefresh(current.token.expiresAt).then((refreshed) => {
+        if (!refreshed) return;
+        setSession((live) => {
+          if (!live) return live;
+          const next = updateSessionToken(live, refreshed);
+          void persistUserSession(next);
+          return next;
+        });
+      });
+      return current;
+    });
+  }, []);
+
+  // Idle-timeout wiring: activity tracking runs only while signed in; the
+  // sign-out callback clears the session and carries the redirect reason.
+  const signOutRef = useRef(signOut);
+  signOutRef.current = signOut;
+  useEffect(() => {
+    if (status !== 'authenticated') return;
+    configureSessionActivity(() => {
+      void signOutRef.current('inactivity_timeout');
+    });
+    startSessionActivityTracking();
+    return () => {
+      stopSessionActivityTracking();
+    };
+  }, [status]);
+
+  // Proactive silent refresh while the user is active: checks every 30 s and
+  // refreshes when the access token is within 2 minutes of expiring, so long
+  // active sessions never hit a 401 mid-task. Skipped when the user is idle.
+  useEffect(() => {
+    if (status !== 'authenticated' || !session) return;
+    const check = () => {
+      if (!isUserActive()) return;
+      void silentTokenRefresh(session.token.expiresAt).then((refreshed) => {
+        if (!refreshed) return;
+        setSession((current) => {
+          if (!current) return current;
+          const next = updateSessionToken(current, refreshed);
+          void persistUserSession(next);
+          return next;
+        });
+      });
+    };
+    const t = setInterval(check, 30_000);
+    return () => clearInterval(t);
+  }, [status, session]);
 
   const value = useMemo<SessionContextValue>(
     () => ({
@@ -303,6 +375,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       selectOrganization,
       switchOrganization,
       retryAccess,
+      staySignedIn,
       signOut,
     }),
     [
@@ -316,6 +389,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       selectOrganization,
       switchOrganization,
       retryAccess,
+      staySignedIn,
       signOut,
     ]
   );

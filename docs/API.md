@@ -34,9 +34,60 @@ server must echo the request `X-Nonce` in the response.
 
 | Method | Path | Purpose |
 | --- | --- | --- |
+| `POST` | `/auth/refresh` | Exchange a valid refresh token for a new token pair |
 | `GET` | `/v1/user/organizations` | Memberships for the org picker / header switcher |
 | `GET` | `/v1/user/access` | Role-group + hierarchical menu tree for the active organisation |
 | `GET` | `/v1/dashboard/summary` | All dashboard widget data for the active organisation |
+
+## POST /auth/refresh
+
+Exchanges a still-valid refresh token for a fresh token pair. The client calls
+this in two situations: **reactively** after any API call returns `401`
+(single-flight — one refresh, then every queued request replays with the new
+token), and **proactively** every 30 s while the user is active and the access
+token is within 2 minutes of expiring, so long active sessions never hit a
+`401` mid-task. It is called before login exists (refresh tokens arrive with
+the client bootstrap), so it is excluded from the bearer-token requirement —
+but not from the encryption contract.
+
+Request body (encrypted envelope, same contract as every endpoint above):
+
+```json
+{ "data": "<base64 ciphertext of {\"refresh_token\": \"<token>\", \"client\": \"<client_id>\"}>" }
+```
+
+Headers: the standard `X-Encrypted / X-Timestamp / X-Nonce / X-Request-ID /
+X-Client-Ephemeral-Pub` set. No `Authorization` header is required.
+
+Response (`200`, encrypted envelope):
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `access_token` | string | New bearer token (required — a response without it fails the refresh) |
+| `refresh_token` | string | Replacement refresh token (required; the client rotates to this value) |
+| `expires_in` | number | Seconds until `access_token` expires. Optional; when present the client caches the absolute expiry so the proactive refresh fires at the right time, and when absent it falls back to parsing the JWT `exp` claim |
+
+The server must echo the request `X-Nonce` in the response headers, exactly as
+on every other endpoint.
+
+Status codes:
+
+| Code | When |
+| --- | --- |
+| `200` | Success — new token pair |
+| `401` | Refresh token missing, invalid, expired or revoked. The client treats this as a hard authentication failure: the local session is cleared and the user is sent to sign in again |
+| `500` | Unexpected server error |
+
+Notes:
+
+- Refresh is single-flight client-side: concurrent 401s share one in-flight
+  refresh and the queued requests replay once with the new token.
+- A `401` (or any non-zero HTTP status) on refresh triggers the client's
+  authentication-failure path; the error is still reported to the bug-report
+  pipeline unless the caller suppressed reporting.
+- If the backend cannot return `expires_in`, keep the access-token lifetime
+  at 15 minutes so the client's fallback (JWT `exp` parse with a 60 s safety
+  buffer) stays accurate.
 
 ## GET /v1/user/organizations
 
