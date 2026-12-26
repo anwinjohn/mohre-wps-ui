@@ -23,7 +23,7 @@ import {
 } from 'lucide-react';
 import { getDashboardSummary } from '../services/accessApi';
 import type { DashboardData } from '../types/session';
-import { useSession } from '../context/SessionContext';
+import { useSession } from '../context/useSession';
 import '../styles/dashboard.css';
 
 const SERVICES = [

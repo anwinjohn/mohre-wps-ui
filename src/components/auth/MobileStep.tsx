@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Smartphone } from 'lucide-react';
-import { TextField, errMsg } from './fields';
+import { TextField } from './fields';
+import { errMsg } from './fieldUtils';
 import { onboardingApi } from '../../services/onboardingApi';
 import { formatPhone, normalizeUaeMobile } from '../../services/validation';
 import type { DraftSnapshot } from '../../types/onboarding';

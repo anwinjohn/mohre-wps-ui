@@ -7,12 +7,14 @@ import {
 } from 'react-router-dom';
 import { useEffect, Suspense } from 'react';
 import { UserGroup } from 'lucide-react';
-import { useAccessRoutes, type NavRoute } from './routes';
-import { ProtectedRoute, RequireAuth } from './ProtectedRoute';
 import {
-  ORGANISATION_PICKER_PATH,
-  useSession,
-} from '../context/SessionContext';
+  TRUSTED_DEVICES_PATH,
+  useAccessRoutes,
+  type NavRoute,
+} from './routes';
+import { ProtectedRoute, RequireAuth } from './ProtectedRoute';
+import { useSession } from '../context/useSession';
+import { ORGANISATION_PICKER_PATH } from '../context/sessionAuth';
 import { permissionGuard } from '../services/permissionGuard';
 import { AppLayout } from '../components/layout/AppLayout';
 import { useShellSession } from '../hooks/useShellSession';
@@ -99,7 +101,8 @@ export default function AppRoutes({ keyPath }: { keyPath: string }) {
   // Route-level enforcement: a path whose menu lacks view:true must never
   // render (or fire its data-fetching effects). While access is hydrating
   // the check stays open so navigation is not falsely rejected.
-  const pathAllowed = permissionGuard.canViewPath(keyPath);
+  const pathAllowed =
+    keyPath === TRUSTED_DEVICES_PATH || permissionGuard.canViewPath(keyPath);
   const isDashboard =
     route?.isDashboard === true ||
     keyPath === (access?.landingPath ?? '/dashboard');
@@ -141,8 +144,11 @@ export default function AppRoutes({ keyPath }: { keyPath: string }) {
     );
   }
 
-  // Selected an organisation but the role/menu listing hasn't arrived yet.
-  if (!access) {
+  // Users with organisations need the role/menu listing before the shell can
+  // render protected routes. Users without organisations cannot request that
+  // listing; they get the dashboard onboarding state from the fallback route.
+  const requiresAccess = (organizations?.length ?? 0) > 0;
+  if (requiresAccess && !access) {
     if (accessError) {
       return <AccessErrorScreen onRetry={() => void retryAccess()} />;
     }
@@ -150,7 +156,9 @@ export default function AppRoutes({ keyPath }: { keyPath: string }) {
   }
 
   const landingPath =
-    routes.find((r) => r.isDashboard)?.path ?? access.landingPath;
+    routes.find((r) => r.isDashboard)?.path ??
+    access?.landingPath ??
+    '/dashboard';
 
   if (!pathAllowed) {
     return <Navigate to={landingPath} replace />;

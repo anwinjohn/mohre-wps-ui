@@ -7,7 +7,9 @@ import CompanyStep from './CompanyStep';
 import ReviewStep from './ReviewStep';
 import ResumeStep from './ResumeStep';
 import OtpStep from './OtpStep';
-import { errMsg } from './fields';
+import { errMsg } from './fieldUtils';
+import { enrollCurrentDevice } from '../../services/deviceEnrollmentService';
+import { beginClientSession } from '../../services/clientSession';
 import { draftStore, onboardingApi } from '../../services/onboardingApi';
 import { beginCriticalOperation, endCriticalOperation } from '../../services/sessionActivityService';
 import {
@@ -146,6 +148,7 @@ export default function OnboardingWizard({
   const [approvalFlag, setApprovalFlag] = useState(false);
 
   useEffect(() => {
+    beginClientSession('onboarding');
     let live = true;
     void secureLocalStorageGet(ONBOARDING_APPROVAL_REQUIRES_KEY)
       .then((value) => {
@@ -403,15 +406,22 @@ export default function OnboardingWizard({
           onSubmit={async () => {
             beginCriticalOperation();
             try {
-              const { reference } = await onboardingApi.submit({
+              const result = await onboardingApi.submit({
                 draftId: draft.draftId,
                 approval_flag: approvalFlag,
               });
+              if (result.userId && result.deviceEnrollmentToken) {
+                void enrollCurrentDevice(
+                  result.email,
+                  result.userId,
+                  result.deviceEnrollmentToken
+                );
+              }
               await draftStore.clear();
               dispatch({
                 type: 'go',
                 view: 'submitted',
-                draft: { ...draft, reference },
+                draft: { ...draft, reference: result.reference },
               });
             } finally {
               endCriticalOperation();

@@ -1,6 +1,6 @@
 import { Clock, LogOut, ShieldCheck } from 'lucide-react';
 import { useSessionActivity } from '../../services/sessionActivityService';
-import { useSession } from '../../context/SessionContext';
+import { useSession } from '../../context/useSession';
 import '../../styles/sessionTimeout.css';
 
 /**

@@ -5,8 +5,27 @@ import { viteVersionPlugin } from './scripts/vite-version-plugin.js';
 
 export default defineConfig({
   plugins: [react(), tailwindcss(), viteVersionPlugin()],
+  resolve: {
+    dedupe: ['react', 'react-dom'],
+  },
+  envPrefix: 'VITE_',
   build: {
-    sourcemap: false, // This removes the source maps entirely
-    minify: 'oxc', // Vite 8 uses Oxc for minification
+    sourcemap: false,
+    minify: 'oxc',
+    reportCompressedSize: false,
+    // assetsInlineLimit: 0,
+    rolldownOptions: {
+      output: {
+        chunkFileNames: 'assets/[hash].js',
+        entryFileNames: 'assets/[hash].js',
+        assetFileNames: 'assets/[hash].[ext]',
+        minify: {
+          compress: {
+            dropConsole: true,
+            dropDebugger: true,
+          },
+        },
+      },
+    },
   },
 });

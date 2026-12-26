@@ -2,7 +2,8 @@ import { useEffect, useRef } from 'react';
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { staticRouteKey } from './routes';
 import { logPageAccess } from '../data/api';
-import { ORGANISATION_PICKER_PATH, useSession } from '../context/SessionContext';
+import { useSession } from '../context/useSession';
+import { ORGANISATION_PICKER_PATH } from '../context/sessionAuth';
 
 /**
  * Route guard: requires an ACTIVE selected organization before the shell

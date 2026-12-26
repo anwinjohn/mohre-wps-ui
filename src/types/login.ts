@@ -28,7 +28,7 @@ export interface SessionToken {
   refreshToken?: string;
 }
 
-/** Exact backend response schema for POST /v1/user/auth. */
+/** Full-access response schema shared by successful password and OTP login. */
 export interface LoginResponse {
   user: SessionUser;
   organizations: OrganizationSummary[] | null;

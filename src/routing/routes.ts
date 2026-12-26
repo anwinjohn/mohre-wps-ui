@@ -1,10 +1,11 @@
 import { useMemo } from 'react';
 import { lazy, type ComponentType, type LazyExoticComponent } from 'react';
 import type { AccessMenuNode } from '../types/access';
-import { useSession } from '../context/SessionContext';
+import { useSession } from '../context/useSession';
 
 /** Landing path for a signed-in user whose menus have no dashboard entry. */
 export const HOME_PATH = '/dashboard';
+export const TRUSTED_DEVICES_PATH = '/settings/trusted-devices';
 
 export type PageKey = string;
 
@@ -30,6 +31,7 @@ const PAGE_MODULES: Record<string, LazyExoticComponent<ComponentType>> = {
   '/settings/notification-templates': lazy(
     () => import('../pages/NotificationBuilder')
   ),
+  [TRUSTED_DEVICES_PATH]: lazy(() => import('../pages/TrustedDevices')),
   '/admin/logs': lazy(() => import('../admin/AdminApp')),
   '/company/mohreRegistration': lazy(async () => {
     const page = await import('../pages/CompanyRegistration');
@@ -55,6 +57,22 @@ function toRoute(node: AccessMenuNode): NavRoute {
   };
 }
 
+const TRUSTED_DEVICES_ROUTE: NavRoute = {
+  key: 'trusted-devices',
+  path: TRUSTED_DEVICES_PATH,
+  label: 'Trusted Devices',
+  subtitle: 'Manage devices associated with your account',
+  group: 'account',
+  isDashboard: false,
+  element: elementFor(TRUSTED_DEVICES_PATH),
+};
+
+function addTrustedDevicesRoute(routes: NavRoute[]): NavRoute[] {
+  return routes.some((route) => route.path === TRUSTED_DEVICES_PATH)
+    ? routes
+    : [...routes, TRUSTED_DEVICES_ROUTE];
+}
+
 /** Flattens the access tree into renderable routes, in sidebar order. */
 export function flattenAccessRoutes(menus: AccessMenuNode[]): NavRoute[] {
   const routes: NavRoute[] = [];
@@ -75,8 +93,29 @@ export function flattenAccessRoutes(menus: AccessMenuNode[]): NavRoute[] {
  * API has returned; consumers render a loading state in the meantime.
  */
 export function useAccessRoutes(): NavRoute[] {
-  const { access } = useSession();
-  return useMemo(() => flattenAccessRoutes(access?.menus ?? []), [access]);
+  const { access, organizations } = useSession();
+  return useMemo(() => {
+    if (access) return addTrustedDevicesRoute(flattenAccessRoutes(access.menus));
+
+    // Users without an organisation cannot call /v1/user/access. Keep the
+    // dashboard route available so its onboarding banner can render instead
+    // of leaving the authenticated shell with an empty route table.
+    if ((organizations?.length ?? 0) === 0) {
+      return addTrustedDevicesRoute([
+        {
+          key: '/dashboard',
+          path: '/dashboard',
+          label: 'Dashboard',
+          subtitle: 'Overview',
+          group: '',
+          isDashboard: true,
+          element: elementFor('/dashboard'),
+        },
+      ]);
+    }
+
+    return [];
+  }, [access, organizations]);
 }
 
 /** Stable label lookup for the route announcer / header title. */
@@ -99,6 +138,7 @@ const STATIC_LABELS: Record<string, string> = {
   '/settings/roles': 'Role Management',
   '/settings/menus': 'Menu Management',
   '/settings/notification-templates': 'Notification Templates',
+  [TRUSTED_DEVICES_PATH]: 'Trusted Devices',
   '/admin/logs': 'Audit Logs',
 };
 

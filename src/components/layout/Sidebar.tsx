@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { NavLink } from 'react-router-dom';
-import { ChevronDown, X } from 'lucide-react';
+import { ChevronDown, Laptop, X } from 'lucide-react';
 import { MENU_ICONS } from '../../rbac/menuIcons';
 import type { AccessMenuNode } from '../../types/access';
-import { useSession } from '../../context/SessionContext';
+import { useSession } from '../../context/useSession';
 import { Logo } from './Logo';
 
 export interface SidebarProps {
@@ -285,6 +285,38 @@ export function Sidebar({
               </div>
             ))
           )}
+          <div>
+            {groups.length > 0 && (
+              <p
+                style={{
+                  padding: '14px 10px 6px',
+                  fontSize: 11,
+                  letterSpacing: '0.08em',
+                  textTransform: 'uppercase',
+                  color: 'rgba(255,255,255,0.55)',
+                  fontWeight: 600,
+                }}
+              >
+                Account
+              </p>
+            )}
+            <ul>
+              <li>
+                <NavLink
+                  to="/settings/trusted-devices"
+                  end
+                  className={({ isActive }) => `d-nav${isActive ? ' active' : ''}`}
+                  onClick={() => {
+                    onSelect('trusted-devices');
+                    onClose();
+                  }}
+                >
+                  <Laptop aria-hidden="true" />
+                  <span>Trusted Devices</span>
+                </NavLink>
+              </li>
+            </ul>
+          </div>
         </div>
       </nav>
     </>

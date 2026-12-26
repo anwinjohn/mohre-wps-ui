@@ -14,6 +14,7 @@ import { draftStore } from '../../services/onboardingApi';
 import { isEmail, normalizeEmail } from '../../services/validation';
 import type { LoginMode } from '../../types/session';
 import PasswordResetModal from './PasswordResetModal';
+import OtpInput from './OtpInput';
 
 type LoginPanelProps = {
   /** `captchaToken` is the single-use proof the backend must re-verify. */
@@ -24,9 +25,18 @@ type LoginPanelProps = {
   ) => void | Promise<void>;
   /** Contextual notice shown above the form (e.g. signed out due to inactivity). */
   notice?: string;
+  otpChallenge?: { enrollmentReason: 'NEW_DEVICE_OTP' | 'GEO_STEP_UP' } | null;
+  onVerifyOtp?: (code: string) => Promise<void>;
+  onCancelOtp?: () => void;
 };
 
-export default function LoginPanel({ onLogin, notice }: LoginPanelProps) {
+export default function LoginPanel({
+  onLogin,
+  notice,
+  otpChallenge,
+  onVerifyOtp,
+  onCancelOtp,
+}: LoginPanelProps) {
   const [mode, setMode] = useState<LoginMode>('login');
   const [showPassword, setShowPassword] = useState(false);
   const [email, setEmail] = useState('');
@@ -40,6 +50,9 @@ export default function LoginPanel({ onLogin, notice }: LoginPanelProps) {
   const [submitting, setSubmitting] = useState(false);
   const [hasDraft, setHasDraft] = useState(false);
   const [resetOpen, setResetOpen] = useState(false);
+  const [otpCode, setOtpCode] = useState('');
+  const [otpError, setOtpError] = useState('');
+  const [otpSubmitting, setOtpSubmitting] = useState(false);
 
   const handleCaptchaValid = useCallback((valid: boolean, token?: string) => {
     setCaptchaValid(valid);
@@ -80,6 +93,7 @@ export default function LoginPanel({ onLogin, notice }: LoginPanelProps) {
     setMessage('');
     try {
       await onLogin(normalizeEmail(email), password, captchaToken);
+      setPassword('');
     } catch {
       setPassword('');
       setMessage(
@@ -110,6 +124,61 @@ export default function LoginPanel({ onLogin, notice }: LoginPanelProps) {
 
         {mode === 'onboarding' ? (
           <OnboardingWizard onExit={leaveOnboarding} />
+        ) : otpChallenge ? (
+          <section aria-labelledby="login-otp-heading">
+            <h1 className="auth-heading" id="login-otp-heading">
+              Verify your sign-in
+            </h1>
+            <p className="intro">
+              {otpChallenge.enrollmentReason === 'NEW_DEVICE_OTP'
+                ? 'Enter the one-time code to confirm this new device.'
+                : 'Enter the one-time code to complete this additional security check.'}
+            </p>
+            <OtpInput
+              value={otpCode}
+              onChange={(value) => {
+                setOtpCode(value);
+                setOtpError('');
+              }}
+              disabled={otpSubmitting}
+              invalid={Boolean(otpError)}
+              describedBy={otpError ? 'login-otp-error' : undefined}
+            />
+            {otpError && (
+              <p className="field-error" id="login-otp-error" role="alert">
+                {otpError}
+              </p>
+            )}
+            <button
+              className="primary-button"
+              type="button"
+              disabled={otpCode.length !== 6 || otpSubmitting}
+              onClick={() => {
+                if (!onVerifyOtp) return;
+                setOtpSubmitting(true);
+                void onVerifyOtp(otpCode)
+                  .catch(() => {
+                    setOtpError('That code could not be verified. Try again.');
+                    setOtpCode('');
+                  })
+                  .finally(() => setOtpSubmitting(false));
+              }}
+            >
+              {otpSubmitting ? 'Verifying…' : 'Verify code'}
+            </button>
+            <button
+              className="text-link"
+              type="button"
+              disabled={otpSubmitting}
+              onClick={() => {
+                setOtpCode('');
+                setOtpError('');
+                onCancelOtp?.();
+              }}
+            >
+              Return to login
+            </button>
+          </section>
         ) : (
           <>
             <h1 className="auth-heading">Welcome Back</h1>

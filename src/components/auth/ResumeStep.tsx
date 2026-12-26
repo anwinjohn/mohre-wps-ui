@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Mail } from 'lucide-react';
-import { TextField, errMsg } from './fields';
+import { TextField } from './fields';
+import { errMsg } from './fieldUtils';
 import { isEmail } from '../../services/validation';
 
 type Props = {

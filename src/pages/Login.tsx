@@ -2,11 +2,15 @@ import { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import LoginPanel from '../components/auth/LoginPanel';
 import InfoPanel from '../components/info/InfoPanel';
+import { useSession } from '../context/useSession';
+import { beginClientSession } from '../services/clientSession';
+import { enrollCurrentDevice } from '../services/deviceEnrollmentService';
+import { verifyLoginOtp } from '../services/authApi';
 import {
   ORGANISATION_PICKER_PATH,
   signInWithCredentials,
-  useSession,
-} from '../context/SessionContext';
+} from '../context/sessionAuth';
+import type { UserSession } from '../services/userSessionStore';
 import { HOME_PATH } from '../routing/routes';
 import { useLoading } from '../services';
 import {
@@ -23,6 +27,14 @@ export default function LoginPage() {
   const location = useLocation();
   const from = (location.state as { from?: string } | null)?.from;
   const [syncState, setSyncState] = useState<SyncState>('pending');
+  const [otpLogin, setOtpLogin] = useState<{
+    email: string;
+    clientSessionId: string;
+    preAuthToken: string;
+    enrollmentReason: 'NEW_DEVICE_OTP' | 'GEO_STEP_UP';
+    user: UserSession['user'];
+    organizations: UserSession['organizations'];
+  } | null>(null);
   useLoading(status === 'anonymous' && syncState === 'pending', {
     message: 'Connecting securely…',
     description: 'Preparing secure sign-in.',
@@ -100,17 +112,67 @@ export default function LoginPage() {
     );
   }
 
-  const handleLogin = async (email: string, password: string) => {
-    const session = await signInWithCredentials(email, password);
-    const path = await completeLogin(session);
+  const handleLogin = async (
+    email: string,
+    password: string,
+    captchaToken = ''
+  ) => {
+    const clientSessionId = beginClientSession('login');
+    const result = await signInWithCredentials(
+      email,
+      password,
+      captchaToken,
+      clientSessionId
+    );
+    if (result.kind === 'otp_required') {
+      setOtpLogin(result);
+      return;
+    }
+    const path = await completeLogin(result.session);
     // Honour a deep-link return target only when the login routes straight
     // to the dashboard; otherwise the picker gate takes precedence.
     navigate(path === '/dashboard' && from ? from : path, { replace: true });
   };
 
+  const handleVerifyOtp = async (otpCode: string) => {
+    if (!otpLogin) return;
+    const result = await verifyLoginOtp(
+      otpCode,
+      otpLogin.preAuthToken,
+      otpLogin.clientSessionId
+    );
+    if (result.user_id !== otpLogin.user.id) {
+      throw new Error('OTP response user did not match the pending login.');
+    }
+    if (otpLogin.enrollmentReason === 'NEW_DEVICE_OTP') {
+      void enrollCurrentDevice(
+        otpLogin.email,
+        result.user_id,
+        result.deviceEnrollmentToken
+      );
+    }
+    const session: UserSession = {
+      user: otpLogin.user,
+      organizations: otpLogin.organizations,
+      selectedOrganization: null,
+      token: result.token,
+    };
+    const path = await completeLogin(session);
+    setOtpLogin(null);
+    navigate(path === '/dashboard' && from ? from : path, { replace: true });
+  };
+
   return (
     <div className="page-shell">
-      <LoginPanel onLogin={handleLogin} notice={signOutNotice} />
+      <LoginPanel
+        onLogin={handleLogin}
+        notice={signOutNotice}
+        otpChallenge={
+          otpLogin ? { enrollmentReason: otpLogin.enrollmentReason } : null
+        }
+        onVerifyOtp={handleVerifyOtp}
+        onCancelOtp={() => setOtpLogin(null)}
+      />
       <InfoPanel />
     </div>
   );

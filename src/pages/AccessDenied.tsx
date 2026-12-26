@@ -1,7 +1,7 @@
 import { Link, useLocation } from 'react-router-dom';
 import { ShieldAlert } from 'lucide-react';
 import { staticRouteLabel } from '../routing/routes';
-import { useSession } from '../context/SessionContext';
+import { useSession } from '../context/useSession';
 
 export default function AccessDenied() {
   const location = useLocation();

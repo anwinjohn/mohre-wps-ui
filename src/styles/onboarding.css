@@ -246,7 +246,7 @@
   border: 1.5px solid #f0c4be;
   border-left: 4px solid var(--err);
   border-radius: 10px;
-  background: #fdecea;
+  background: #fff;
   color: #8f2a1f;
   font-size: 13px;
   font-weight: 600;
@@ -254,7 +254,9 @@
 }
 .wiz-alert svg {
   flex: none;
-  margin-top: 1px;
+  margin-top: 14px;
+  height: 24px;
+  width: 24px;
   color: var(--err);
 }
 .wiz-helper.is-ok {

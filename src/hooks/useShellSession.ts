@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { useSession } from '../context/SessionContext';
+import { useSession } from '../context/useSession';
 import type { Session, Tenant } from '../types/session';
 import type { OrganizationSummary } from '../types/login';
 

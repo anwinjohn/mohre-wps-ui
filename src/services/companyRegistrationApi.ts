@@ -1,12 +1,7 @@
-/**
- * Company registration by Emirates ID: types, validators and the two API calls.
- *
- * Replace `post()` with your app's HTTP client (auth headers, base URL,
- * interceptors) and point ENDPOINTS at your real routes.
- */
-
+import { userInfo } from 'node:os';
 import { apiClient } from './apiClient';
-
+import { SessionContext } from '../context/sessionContextCore';
+import type { UserSession } from '../services/userSessionStore';
 /* ------------------------------------------------------------------ */
 /* Endpoints + transport                                               */
 /* ------------------------------------------------------------------ */
@@ -187,21 +182,39 @@ export interface RegisteringPerson {
 }
 
 export interface RegistrationRequest {
-  webServiceData: {
-    companyCode: number;
-    licensePlace?: string | null;
-    companyNameAr?: string | null;
-    registeringPersonMobile: string;
-    companyName: string;
-    personCode: string;
-    registeringPersonName: string;
+  wsiPayload: {
+    webServiceData: {
+      companyCode: number;
+      licensePlace?: string | null;
+      companyNameAr?: string | null;
+      registeringPersonMobile: string;
+      companyName: string;
+      personCode: string;
+      registeringPersonName: string;
+      ownerName: string;
+      licensePlaceAr?: string | null;
+      emiratesID: string;
+      licenseNumber?: string | null;
+      ownerNameAr?: string | null;
+      ownerConsent: true;
+      registeringPersonEIDA: string;
+    };
+  };
+  ownerInfo: {
+    unifiedNumber?: string | null;
     ownerName: string;
-    licensePlaceAr?: string | null;
-    emiratesID: string;
-    licenseNumber?: string | null;
     ownerNameAr?: string | null;
-    ownerConsent: true;
-    registeringPersonEIDA: string;
+    passportNo?: string | null;
+    emiratesID: string;
+    personCode: string;
+    isCompanyEmployer?: boolean | null;
+    isDomesticEmployer?: boolean | null;
+  };
+  regPerson: {
+    name: string | null;
+    eid: string | null;
+    mobile: string | null;
+    email: null;
   };
 }
 
@@ -211,21 +224,39 @@ export function buildRegistrationPayload(
   person: RegisteringPerson
 ): RegistrationRequest {
   return {
-    webServiceData: {
-      companyCode: company.companyCode,
-      licensePlace: company.licensePlace,
-      companyNameAr: company.companyNameAr,
-      registeringPersonMobile: `971${person.mobile}`,
-      companyName: company.companyName,
-      personCode: owner.personCode,
-      registeringPersonName: person.name.trim(),
+    wsiPayload: {
+      webServiceData: {
+        companyCode: company.companyCode,
+        licensePlace: company.licensePlace,
+        companyNameAr: company.companyNameAr,
+        registeringPersonMobile: `971${person.mobile}`,
+        companyName: company.companyName,
+        personCode: owner.personCode,
+        registeringPersonName: person.name.trim(),
+        ownerName: owner.ownerName,
+        licensePlaceAr: company.licensePlaceAr,
+        emiratesID: owner.emiratesID,
+        licenseNumber: company.licenseNumber,
+        ownerNameAr: owner.ownerNameAr,
+        ownerConsent: true,
+        registeringPersonEIDA: person.eid,
+      },
+    },
+    ownerInfo: {
+      unifiedNumber: owner.unifiedNumber,
       ownerName: owner.ownerName,
-      licensePlaceAr: company.licensePlaceAr,
-      emiratesID: owner.emiratesID,
-      licenseNumber: company.licenseNumber,
       ownerNameAr: owner.ownerNameAr,
-      ownerConsent: true,
-      registeringPersonEIDA: person.eid,
+      passportNo: owner.passportNo,
+      emiratesID: owner.emiratesID,
+      personCode: owner.personCode,
+      isCompanyEmployer: owner.isCompanyEmployer,
+      isDomesticEmployer: owner.isDomesticEmployer,
+    },
+    regPerson: {
+      name: person.name,
+      eid: person.eid,
+      mobile: person.mobile,
+      email: session.user.email,
     },
   };
 }
@@ -242,7 +273,10 @@ export interface RegistrationResult {
 export async function registerCompany(
   payload: RegistrationRequest
 ): Promise<RegistrationResult> {
-  const raw = await apiClient.post<unknown>(ENDPOINTS.register, payload);
+  const raw = await apiClient.post<unknown>(
+    '/v1/company/registration/doRegister',
+    payload
+  );
   const { wsiRefNo, referenceId, message, items } = unwrap(
     raw.data,
     "We couldn't submit this registration."

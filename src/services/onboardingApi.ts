@@ -34,6 +34,7 @@ import {
   secureLocalStorageSet,
   type ApiResponse,
 } from './apiClient';
+import { getOrCreateClientSessionId } from './clientSession';
 import { notify } from './notificationService';
 
 export type ApiErrorCode =
@@ -213,18 +214,20 @@ const otps = new Map<OtpKey, OtpEntry>();
  * draft + channel, and additionally by destination (email/phone) and client IP,
  * so changing the number or opening a new draft cannot bypass the limit.
  */
-const LOG_KEY = 'mock.onboarding.sendLog';
+const LOG_KEY = 'onboarding.sendLog';
 type SendLog = Record<string, { count: number; windowStart: number }>;
-const loadLog = (): SendLog => {
+const loadLog = async (): Promise<SendLog> => {
   try {
-    return JSON.parse(localStorage.getItem(LOG_KEY) || '{}');
+    const raw = await secureLocalStorageGet(LOG_KEY);
+    return JSON.parse(raw || '{}');
   } catch {
     return {};
   }
 };
 const saveLog = (l: SendLog) => {
   try {
-    localStorage.setItem(LOG_KEY, JSON.stringify(l));
+    secureLocalStorageSet(LOG_KEY, JSON.stringify(l));
+    // localStorage.setItem(LOG_KEY, JSON.stringify(l));
   } catch {
     /* ignore */
   }
@@ -337,22 +340,22 @@ export const onboardingApi = {
     const email = normalizeEmail(emailInput);
     const response = await apiClient.post<{
       exists?: boolean;
-      email_exists?: boolean;
-      available?: boolean;
-      is_available?: boolean;
       status?: string;
-    }>(EMAIL_CHECK_ENDPOINT, { email, request_id: crypto.randomUUID() });
-    if (response.status === 409)
-      throw new ApiError('EMAIL_TAKEN', responseErrorMessage(response));
+    }>('/v1/user/email-availability', {
+      email,
+      request_id: crypto.randomUUID(),
+    });
+    if (response.status === 409) {
+      notify.error(
+        'An account exists with this email, Please login to access services.',
+        { reportable: false }
+      );
+      throw new ApiError('EMAIL_TAKEN', 'An account exists with this email');
+    }
+
     requireSuccessfulResponse(response);
     const result = unwrapApiData(response);
-    const exists =
-      result.exists ?? result.email_exists ?? result.available === false;
-    if (exists || result.is_available === false || result.status === 'exists')
-      throw new ApiError(
-        'EMAIL_TAKEN',
-        'An account with this email already exists. Log in instead.'
-      );
+    const exists = result.exists === false;
   },
 
   /** Checks the email with the server and creates the encrypted local draft. */
@@ -557,10 +560,12 @@ export const onboardingApi = {
   },
 
   /** Submits the onboarding data to the server in every mode. */
-  async submit(input: {
-    draftId: string;
-    approval_flag: boolean;
-  }): Promise<{ reference: string }> {
+  async submit(input: { draftId: string; approval_flag: boolean }): Promise<{
+    reference: string;
+    email: string;
+    userId?: string;
+    deviceEnrollmentToken?: string;
+  }> {
     const draft = await readLiveDraft();
     const password = await secureLocalStorageGet(LIVE_PASSWORD_KEY);
     const captchaToken = await secureLocalStorageGet(LIVE_CAPTCHA_KEY);
@@ -585,17 +590,24 @@ export const onboardingApi = {
       client_id,
       reference: req_reference,
     };
+    const clientSessionId = getOrCreateClientSessionId('onboarding');
+    let createdUserId: string | undefined;
+    let deviceEnrollmentToken: string | undefined;
 
     try {
-      const response = await apiClient.post<unknown>(
-        'v1/user/self/onboarding',
-        payloadObj
-      );
-      if (response.status !== 201) {
+      const response = await apiClient.post<{
+        user_id?: string;
+        deviceEnrollmentToken?: string;
+      }>('v1/user/self/onboarding', payloadObj, {
+        headers: { 'X-Client-Session-Id': clientSessionId },
+      });
+      if (response.status !== 200 && response.status !== 201) {
         const message = responseErrorMessage(response);
         notify.warning(`Error while processing: ${message}`);
         throw new ApiError('VALIDATION', message);
       }
+      createdUserId = response.data?.user_id;
+      deviceEnrollmentToken = response.data?.deviceEnrollmentToken;
 
       notify.success('User created successfully, Thank you for registering.');
       await clearLiveDraft();
@@ -609,7 +621,12 @@ export const onboardingApi = {
 
     const reference = req_reference;
 
-    return { reference };
+    return {
+      reference,
+      email: draft.email,
+      userId: createdUserId,
+      deviceEnrollmentToken,
+    };
   },
 
   /** GET /onboarding/drafts/:id/hint  (non-sensitive, for the resume screen) */

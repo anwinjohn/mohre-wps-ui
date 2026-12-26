@@ -16,7 +16,8 @@ import {
   User,
 } from 'lucide-react';
 import Captcha from './Captcha';
-import { TextField, errMsg, focusFirstInvalid } from './fields';
+import { TextField } from './fields';
+import { errMsg, focusFirstInvalid } from './fieldUtils';
 import { usePwnedPassword } from '../../hooks/usePwnedPassword';
 import {
   HIBP_VALIDATION_REQUIRES_KEY,
@@ -217,11 +218,11 @@ export default function IdentityStep({ onCreated, onResume }: Props) {
         )}
         {b.status === 'found' && (
           <p className="wiz-alert" role="status">
-            <ShieldAlert size={18} aria-hidden="true" />
+            <ShieldAlert size={12} aria-hidden="true" />
             <span>
               This password has been seen {b.count.toLocaleString('en-US')}{' '}
               times before in data breaches! You can still continue, but we
-              recommend choosing a different password.
+              recommend choosing a strong password.
             </span>
           </p>
         )}

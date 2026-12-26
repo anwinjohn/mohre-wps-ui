@@ -1,7 +1,5 @@
 import {
-  createContext,
   useCallback,
-  useContext,
   useEffect,
   useMemo,
   useRef,
@@ -15,7 +13,7 @@ import {
   setAuthFailureHandler,
   silentTokenRefresh,
 } from '../services/apiClient';
-import { authenticateUser } from '../services/authApi';import { getUserAccess } from '../services/accessApi';
+import { getUserAccess } from '../services/accessApi';
 import { loader } from '../services/loader/loaderService';
 import { permissionGuard } from '../services/permissionGuard';
 import {
@@ -33,73 +31,15 @@ import {
   startSessionActivityTracking,
   stopSessionActivityTracking,
 } from '../services/sessionActivityService';
-import type { OrganizationSummary } from '../types/login';
 import type { OrganizationAccess } from '../types/access';
+import type { OrganizationSummary } from '../types/login';
 import { bugReport } from '../services/bugReportService';
-
-export type SessionStatus = 'loading' | 'authenticated' | 'anonymous';
-
-export interface SessionContextValue {
-  status: SessionStatus;
-  user: UserSession['user'] | null;
-  organizations: OrganizationSummary[] | null;
-  selectedOrganization: OrganizationSummary | null;
-  /** Role-group + menu tree for the selected organisation; null until loaded. */
-  access: OrganizationAccess | null;
-  /** True while the role/menu listing for the current selection is in flight. */
-  accessLoading: boolean;
-  accessError: string | null;
-  /** True once the login routing decision has been applied for this session. */
-  postLoginResolved: boolean;
-  /** Applies the post-login routing decision and persists the session. Returns the target path. */
-  completeLogin: (
-    session: UserSession
-  ) => Promise<'/dashboard' | '/organisation-picker'>;
-  selectOrganization: (org: OrganizationSummary) => Promise<void>;
-  /**
-   * Full switch flow: persist the new org, re-fetch the role/menu listing and
-   * let the app re-bind. Shows the blocking loader; returns the landing path.
-   */
-  switchOrganization: (org: OrganizationSummary) => Promise<string>;
-  /** Re-fetches access for the current selection (e.g. after an error). */
-  retryAccess: () => Promise<void>;
-  /** Resets the idle clock and silently refreshes the access token if due. */
-  staySignedIn: () => void;
-  signOut: () => Promise<void>;
-}
-
-const SessionContext = createContext<SessionContextValue | null>(null);
-
-export const ORGANISATION_PICKER_PATH = '/organisation-picker';
-
-/** Routing decision matrix applied immediately after a successful login. */
-export function resolvePostLoginPath(
-  organizations: OrganizationSummary[] | null,
-  selected: OrganizationSummary | null
-): '/dashboard' | '/organisation-picker' {
-  if (!organizations || organizations.length === 0) return '/dashboard';
-  if (organizations.length === 1 && selected) return '/dashboard';
-  if (selected) return '/dashboard';
-  return ORGANISATION_PICKER_PATH;
-}
-
-/**
- * Post-login org auto-selection:
- *  - 0 orgs          -> selectedOrganization stays null (onboarding flow).
- *  - 1 ACTIVE org    -> selected automatically.
- *  - 1 non-ACTIVE org-> left null; the picker shows it as blocked.
- *  - many orgs       -> pre-select the isDefault org ONLY if it is ACTIVE.
- */
-export function pickInitialOrganization(
-  organizations: OrganizationSummary[] | null
-): OrganizationSummary | null {
-  if (!organizations || organizations.length === 0) return null;
-  if (organizations.length === 1)
-    return organizations[0].status === 'ACTIVE' ? organizations[0] : null;
-  return (
-    organizations.find((o) => o.isDefault && o.status === 'ACTIVE') ?? null
-  );
-}
+import { SessionContext } from './sessionContextCore';
+import type { SessionContextValue, SessionStatus } from './sessionContextCore';
+import {
+  pickInitialOrganization,
+  resolvePostLoginPath,
+} from './sessionAuth';
 
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<UserSession | null>(null);
@@ -152,6 +92,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       const existing = inFlight.current.get(key);
       if (existing) return existing;
 
+      const runRef: { current: Promise<OrganizationAccess | null> | null } = {
+        current: null,
+      };
       const run = (async (): Promise<OrganizationAccess | null> => {
         const seq = ++accessSeq.current;
         setAccessLoading(true);
@@ -181,10 +124,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           );
           return null;
         } finally {
-          inFlight.current.delete(key);
+          if (runRef.current && inFlight.current.get(key) === runRef.current)
+            inFlight.current.delete(key);
           if (seq === accessSeq.current) setAccessLoading(false);
         }
       })();
+      runRef.current = run;
       inFlight.current.set(key, run);
       return run;
     },
@@ -301,10 +246,22 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     await clearUserSession();
     await setAuthToken(null);
     setRefreshToken(null);
+    setSessionContext({ userId: null, organisationId: null });
+    accessSeq.current += 1;
+    inFlight.current.clear();
+    setAccess(null);
+    setAccessError(null);
+    setAccessLoading(false);
+    permissionGuard.setAccess(null);
+    permissionGuard.setHydrating(true);
     setSession(null);
     setStatus('anonymous');
     setPostLoginResolved(false);
     loader.reset();
+    if (typeof window !== 'undefined') {
+      window.history.replaceState(window.history.state, '', '/login');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    }
     if (reason) {
       try {
         sessionStorage.setItem('wps_signout_reason', reason);
@@ -410,24 +367,4 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   return (
     <SessionContext.Provider value={value}>{children}</SessionContext.Provider>
   );
-}
-
-export function useSession(): SessionContextValue {
-  const ctx = useContext(SessionContext);
-  if (!ctx) throw new Error('useSession must be used within SessionProvider');
-  return ctx;
-}
-
-/** Submits credentials and maps the backend response into a UserSession. */
-export async function signInWithCredentials(
-  email: string,
-  password: string
-): Promise<UserSession> {
-  const response = await authenticateUser(email, password);
-  return {
-    user: response.user,
-    organizations: response.organizations,
-    selectedOrganization: null,
-    token: response.token,
-  };
 }

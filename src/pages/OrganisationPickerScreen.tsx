@@ -9,7 +9,7 @@ import {
   AlertCircle,
   Lock,
 } from 'lucide-react';
-import { useSession } from '../context/SessionContext';
+import { useSession } from '../context/useSession';
 import BrandMark from '../components/auth/BrandMark';
 
 const SEARCH_THRESHOLD = 5;

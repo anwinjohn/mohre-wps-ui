@@ -23,7 +23,7 @@ import type { AppNotification } from '../../types/notifications';
 import type { OrganizationSummary } from '../../types/login';
 import { useDismissable } from '../../hooks/useDismissable';
 import { getUserOrganizations } from '../../services/accessApi';
-import { useSession } from '../../context/SessionContext';
+import { useSession } from '../../context/useSession';
 import { loader } from '../../services/loader/loaderService';
 import { NotificationPanel } from './NotificationPanel';
 import '../../styles/headerActions.css';

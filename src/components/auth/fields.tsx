@@ -5,21 +5,6 @@ import {
   type SelectHTMLAttributes,
 } from 'react';
 import type { LucideIcon } from 'lucide-react';
-import { ApiError } from '../../services/onboardingApi';
-
-export const errMsg = (e: unknown) =>
-  e instanceof ApiError
-    ? e.message
-    : e instanceof Error && e.message
-      ? e.message
-      : 'Something went wrong. Please try again.';
-
-/** Moves focus to the first field marked aria-invalid after React has flushed. */
-export const focusFirstInvalid = (root: HTMLElement | null) =>
-  window.setTimeout(
-    () => root?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus(),
-    0
-  );
 
 type Base = { icon?: LucideIcon; label: string; error?: string; hint?: string };
 

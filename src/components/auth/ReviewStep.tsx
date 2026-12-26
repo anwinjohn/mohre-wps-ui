@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ShieldCheck } from 'lucide-react';
-import { errMsg } from './fields';
+import { errMsg } from './fieldUtils';
 import { COMPANY_LABELS, formatPhone } from '../../services/validation';
 import type { CompanyDetails, DraftSnapshot } from '../../types/onboarding';
 

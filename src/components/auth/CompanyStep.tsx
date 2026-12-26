@@ -7,7 +7,8 @@ import {
   UserCog,
   type LucideIcon,
 } from 'lucide-react';
-import { SelectField, TextField, errMsg, focusFirstInvalid } from './fields';
+import { SelectField, TextField } from './fields';
+import { errMsg, focusFirstInvalid } from './fieldUtils';
 import { onboardingApi } from '../../services/onboardingApi';
 import {
   COMPANY_LABELS,

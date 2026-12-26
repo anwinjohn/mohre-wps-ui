@@ -1,7 +1,7 @@
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import type { IssuedChallenge } from '../../types/onboarding';
 import OtpInput from './OtpInput';
-import { errMsg } from './fields';
+import { errMsg } from './fieldUtils';
 
 type Props = {
   challenge: IssuedChallenge | null;

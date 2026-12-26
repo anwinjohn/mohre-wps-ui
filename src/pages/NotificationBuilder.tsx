@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Mail, MessageSquare, Plus, Pencil, Trash2, Eye, Save } from 'lucide-react';
-import { useSession } from '../context/SessionContext';
+import { useSession } from '../context/useSession';
 import { beginCriticalOperation, endCriticalOperation } from '../services/sessionActivityService';
 import { permissionGuard } from '../services/permissionGuard';
 import {

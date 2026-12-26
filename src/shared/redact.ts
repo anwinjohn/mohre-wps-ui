@@ -3,7 +3,7 @@
  * This is a first line of defence: the server must redact again.
  */
 export const redaction = {
-  keys: /(pass(word)?|pwd|token|secret|authorization|auth|cookie|api[-_]?key|private[-_]?key|credential|captcha|csrf|session|jwt|bearer|otp|one[-_]?time[-_]?code|pin|cvv|cvc|card|iban|account.?(no|number)|emirates.?id|passport|ssn|server_ecdh_public_key|algorithm)/i,
+  keys: /(pass(word)?|pwd|token|secret|authorization|auth|cookie|api[-_]?key|private[-_]?key|credential|signature|nonce|captcha|csrf|session|jwt|bearer|otp|one[-_]?time[-_]?code|e-?mail|pin|cvv|cvc|card|iban|account.?(no|number)|emirates.?id|passport|ssn|server_ecdh_public_key|algorithm)/i,
   maxString: 2000,
   maxItems: 50,
   maxBytes: 20000,
