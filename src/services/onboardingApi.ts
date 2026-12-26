@@ -118,9 +118,6 @@ const OTP_GENERATE_ENDPOINT =
   import.meta.env.VITE_OTP_GENERATE_ENDPOINT || 'v1/user/otp/generate';
 const OTP_VALIDATE_ENDPOINT =
   import.meta.env.VITE_OTP_VALIDATE_ENDPOINT || 'v1/user/otp/validate';
-const EMAIL_CHECK_ENDPOINT =
-  import.meta.env.VITE_EMAIL_AVAILABILITY_ENDPOINT ||
-  'v1/user/email-availability';
 
 function isApiResponse<T>(value: unknown): value is ApiResponse<T> {
   return (
@@ -216,7 +213,7 @@ const otps = new Map<OtpKey, OtpEntry>();
  */
 const LOG_KEY = 'onboarding.sendLog';
 type SendLog = Record<string, { count: number; windowStart: number }>;
-const loadLog = async (): Promise<SendLog> => {
+async function loadLog(): Promise<SendLog> {
   try {
     const raw = await secureLocalStorageGet(LOG_KEY);
     return JSON.parse(raw || '{}');
@@ -224,7 +221,7 @@ const loadLog = async (): Promise<SendLog> => {
     return {};
   }
 };
-const saveLog = (l: SendLog) => {
+async function saveLog(l: SendLog): Promise<void> {
   try {
     secureLocalStorageSet(LOG_KEY, JSON.stringify(l));
     // localStorage.setItem(LOG_KEY, JSON.stringify(l));
@@ -237,7 +234,7 @@ const delay = () =>
   new Promise((r) => setTimeout(r, 250 + Math.random() * 250));
 
 /** Issues a code and returns how many further sends are allowed in this window. */
-function issue(key: OtpKey): number {
+async function issue(key: OtpKey): Promise<number> {
   const now = Date.now();
   const prev = otps.get(key);
   if (prev?.lockedUntil && prev.lockedUntil > now)
@@ -249,7 +246,7 @@ function issue(key: OtpKey): number {
       }
     );
 
-  const log = loadLog();
+  const log = await loadLog();
   let q = log[key];
   if (!q || now - q.windowStart >= SEND_WINDOW_MS)
     q = { count: 0, windowStart: now };
@@ -273,8 +270,7 @@ function issue(key: OtpKey): number {
     );
 
   q.count += 1;
-  log[key] = q;
-  saveLog(log);
+  await saveLog({ ...log, [key]: q });
   otps.set(key, {
     code: MOCK_OTP,
     expiresAt: now + OTP_TTL_MS,
@@ -354,8 +350,7 @@ export const onboardingApi = {
     }
 
     requireSuccessfulResponse(response);
-    const result = unwrapApiData(response);
-    const exists = result.exists === false;
+    unwrapApiData(response);
   },
 
   /** Checks the email with the server and creates the encrypted local draft. */
@@ -425,7 +420,7 @@ export const onboardingApi = {
     );
     if (await isDemoMode()) {
       await delay();
-      const left = issue(`${draft.draftId}:${input.channel}`);
+      const left = await issue(`${draft.draftId}:${input.channel}`);
       return {
         ...challenge(
           input.channel === 'email'
@@ -665,7 +660,7 @@ export const onboardingApi = {
     );
     if (await isDemoMode()) {
       await delay();
-      const left = issue(`${draft.draftId}:resume`);
+      const left = await issue(`${draft.draftId}:resume`);
       return { ...challenge(maskEmail(value), left), requestId };
     }
     const response = await apiClient.post<

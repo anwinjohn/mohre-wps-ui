@@ -11,7 +11,6 @@ import {
   AlertCircle,
   BookOpen,
   Building2,
-  Clock,
   Download,
   Fingerprint,
   Hash,
@@ -29,6 +28,7 @@ import {
 import {
   ApiError,
   buildRegistrationPayload,
+  getCurrentUserEmail,
   digitsOnly,
   formatEid,
   formatNationalMobile,
@@ -46,7 +46,6 @@ import {
 } from '../services/companyRegistrationApi';
 import { isFlagEnabled } from '../config/featureFlags';
 import '../styles/companyRegistration.css';
-import officeIcon from '../assets/office_icon.png';
 /* ------------------------------------------------------------------ */
 /* Helpers                                                             */
 /* ------------------------------------------------------------------ */
@@ -76,36 +75,6 @@ interface Submission {
 }
 
 type Category = 'active' | 'submitted' | 'blocked';
-
-const CATEGORIES: {
-  id: Category;
-  en: string;
-  ar: string;
-  hint: string;
-  Icon: typeof Check;
-}[] = [
-  {
-    id: 'active',
-    en: 'Active',
-    ar: 'متاحة',
-    hint: 'Ready to select',
-    Icon: CheckCircle2,
-  },
-  {
-    id: 'submitted',
-    en: 'Submitted',
-    ar: 'مقدَّمة',
-    hint: 'Pending review',
-    Icon: Clock,
-  },
-  {
-    id: 'blocked',
-    en: 'Blocked',
-    ar: 'محظورة',
-    hint: 'Cannot be selected',
-    Icon: Lock,
-  },
-];
 
 const companyKey = (owner: OwnerItem, c: CompanyRecord) =>
   `${owner.emiratesID}:${c.companyCode}`;
@@ -645,8 +614,14 @@ export function CompanyRegistration() {
     setSubmitting(true);
     setSubmitError('');
     try {
+      const userEmail = await getCurrentUserEmail();
       const result = await registerCompany(
-        buildRegistrationPayload(selection.owner, selection.company, person)
+        buildRegistrationPayload(
+          selection.owner,
+          selection.company,
+          person,
+          userEmail
+        )
       );
       const entry: Submission = {
         result,

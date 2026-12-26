@@ -1,14 +1,11 @@
-import { userInfo } from 'node:os';
 import { apiClient } from './apiClient';
-import { SessionContext } from '../context/sessionContextCore';
-import type { UserSession } from '../services/userSessionStore';
+import { loadUserSession } from './userSessionStore';
 /* ------------------------------------------------------------------ */
 /* Endpoints + transport                                               */
 /* ------------------------------------------------------------------ */
 
 const ENDPOINTS = {
   lookup: '/v1/company/registration/list',
-  register: '/v1/company/registration/doRegister',
 } as const;
 
 export class ApiError extends Error {
@@ -18,18 +15,6 @@ export class ApiError extends Error {
     this.name = 'ApiError';
     this.code = code;
   }
-}
-
-async function post<T>(url: string, body: unknown): Promise<T> {
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    credentials: 'include',
-    body: JSON.stringify(body),
-  });
-  if (!res.ok)
-    throw new ApiError(`Request failed (${res.status}).`, String(res.status));
-  return (await res.json()) as T;
 }
 
 /* ------------------------------------------------------------------ */
@@ -149,10 +134,9 @@ export interface LookupResult {
 export async function lookupCompanies(
   emiratesID: string
 ): Promise<LookupResult> {
-  const raw = await apiClient.post<unknown>(ENDPOINTS.lookup, {
+  const raw = await apiClient.post<Envelope<OwnerItem>>(ENDPOINTS.lookup, {
     emiratesID,
   });
-  console.log('look up resp: ', raw.data);
   const { wsiRefNo, items } = unwrap(
     raw.data,
     "We couldn't look up this Emirates ID."
@@ -214,14 +198,21 @@ export interface RegistrationRequest {
     name: string | null;
     eid: string | null;
     mobile: string | null;
-    email: null;
+    email: string | null;
   };
+}
+
+/** Email of the signed-in user, read straight from the persisted session. */
+export async function getCurrentUserEmail(): Promise<string | null> {
+  const session = await loadUserSession();
+  return session?.user.email ?? null;
 }
 
 export function buildRegistrationPayload(
   owner: OwnerItem,
   company: CompanyRecord,
-  person: RegisteringPerson
+  person: RegisteringPerson,
+  userEmail: string | null
 ): RegistrationRequest {
   return {
     wsiPayload: {
@@ -256,7 +247,7 @@ export function buildRegistrationPayload(
       name: person.name,
       eid: person.eid,
       mobile: person.mobile,
-      email: session.user.email,
+      email: userEmail,
     },
   };
 }
@@ -273,7 +264,7 @@ export interface RegistrationResult {
 export async function registerCompany(
   payload: RegistrationRequest
 ): Promise<RegistrationResult> {
-  const raw = await apiClient.post<unknown>(
+  const raw = await apiClient.post<Envelope<RegistrationItem>>(
     '/v1/company/registration/doRegister',
     payload
   );

@@ -89,7 +89,9 @@ export async function signInWithCredentials(
     };
   }
   const msg =
-    response?.data?.detail ?? 'Unable to authenticate, Please try again !';
+    'detail' in response.data && response.data.detail
+      ? String(response.data.detail)
+      : 'Unable to authenticate, Please try again !';
   notify.error(msg, { reportable: false });
   throw new Error(
     'The login response did not match the authentication contract.'
