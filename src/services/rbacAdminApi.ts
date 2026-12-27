@@ -49,7 +49,10 @@ export async function createMenu(input: MenuInput): Promise<MenuItem> {
 }
 
 /** PUT /v1/admin/menus/{id} — full menu update. */
-export async function updateMenu(id: string, input: MenuInput): Promise<MenuItem> {
+export async function updateMenu(
+  id: string,
+  input: MenuInput
+): Promise<MenuItem> {
   const response = await apiClient.put<unknown>(`/v1/admin/menus/${id}`, input);
   return assertObject(response.data, 'Menu') as unknown as MenuItem;
 }
