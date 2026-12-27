@@ -44,10 +44,16 @@ export async function getUserAccess(
   userId: string,
   organizationId: string
 ): Promise<OrganizationAccess> {
-  return requestUserAccess({ userId, basicUser: false, organisationId: organizationId });
+  return requestUserAccess({
+    userId,
+    basicUser: false,
+    organisationId: organizationId,
+  });
 }
 
-export async function getBasicUserAccess(userId: string): Promise<OrganizationAccess> {
+export async function getBasicUserAccess(
+  userId: string
+): Promise<OrganizationAccess> {
   return requestUserAccess({ userId, basicUser: true });
 }
 
@@ -57,6 +63,7 @@ async function requestUserAccess(payload: {
   organisationId?: string;
 }): Promise<OrganizationAccess> {
   const response = await apiClient.post<unknown>('/v1/user/access', payload);
+  console.log(response.data);
   const body = assertObject(response.data, 'Access');
   const role = assertObject(body.role, 'Access role');
   if (
