@@ -62,6 +62,7 @@ export async function signInWithCredentials(
     clientSessionId,
     proof
   );
+  console.log(response);
   if (response.status === 200 && 'token' in response.data) {
     return {
       kind: 'authenticated',

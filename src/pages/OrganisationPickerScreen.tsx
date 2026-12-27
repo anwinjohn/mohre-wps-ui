@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   Building,
   Check,
@@ -8,11 +9,14 @@ import {
   Search,
   AlertCircle,
   Lock,
+  Plus,
 } from 'lucide-react';
 import { useSession } from '../context/useSession';
 import BrandMark from '../components/auth/BrandMark';
 
 const SEARCH_THRESHOLD = 5;
+// TODO: confirm this matches the onboarding path in your route config.
+const ONBOARDING_ROUTE = '/dashboard/onboarding';
 
 /* Deterministic, accessible avatar tints so each org is recognisable at a glance. */
 const AVATAR_TINTS = [
@@ -63,6 +67,7 @@ export function OrganisationPickerScreen() {
     selectOrganization,
     signOut,
   } = useSession();
+  const navigate = useNavigate();
   const [query, setQuery] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -112,224 +117,238 @@ export function OrganisationPickerScreen() {
   );
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50 relative overflow-hidden">
-      {/* soft ambient background */}
-      <div
-        aria-hidden="true"
-        className="absolute inset-0 pointer-events-none"
-        style={{
-          background:
-            'radial-gradient(700px 380px at 50% -5%, rgba(14,165,233,0.14), transparent 65%),' +
-            'radial-gradient(500px 300px at 90% 100%, rgba(20,184,166,0.10), transparent 60%)',
-        }}
-      />
-      <div
-        aria-hidden="true"
-        className="absolute inset-0 pointer-events-none opacity-[0.45]"
-        style={{
-          backgroundImage: 'radial-gradient(#cbd5e1 1px, transparent 1px)',
-          backgroundSize: '24px 24px',
-          maskImage:
-            'radial-gradient(ellipse at 50% 30%, black 20%, transparent 70%)',
-          WebkitMaskImage:
-            'radial-gradient(ellipse at 50% 30%, black 20%, transparent 70%)',
-        }}
-      />
-
-      {/* ───────── Top bar: identity + escape hatch ───────── */}
-      <header className="relative z-10 flex items-center justify-between px-5 sm:px-8 h-16 padding-top:25px">
-        <div className="header-spaced brand">
-          <BrandMark />
-          <div>
-            <div className="brand-name">Payroll Connect</div>
-            <div className="brand-tagline">
-              Bridging Enterprises &amp; Payroll Services
+    <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900">
+      <header className="border-b border-slate-200 bg-white">
+        <div className="mx-auto flex min-h-16 max-w-5xl items-center justify-between gap-3 px-4 py-3 sm:px-8">
+          <div className="header-spaced brand">
+            <BrandMark />
+            <div>
+              <div className="brand-name">Payroll Connect</div>
+              <div className="brand-tagline">
+                Bridging Enterprises &amp; Payroll Services
+              </div>
             </div>
           </div>
-        </div>
 
-        {/* <div className="flex items-center gap-2.5">
-          <BrandMark />
-          <span className="font-display font-bold text-slate-900">
-            Payroll Connect
-          </span>
-        </div> */}
-
-        <div className="flex items-center gap-2 sm:gap-3">
-          <div className="hidden sm:flex items-center gap-2.5 rounded-full border border-slate-200 bg-white/80 backdrop-blur pl-1.5 pr-3.5 py-1.5">
-            <span className="w-7 h-7 rounded-full bg-slate-900 text-white text-[11px] font-semibold flex items-center justify-center">
-              {userInitials}
-            </span>
-            <span className="text-xs font-medium text-slate-600 max-w-[200px] truncate">
-              {user?.email}
-            </span>
+          <div className="flex items-center gap-3">
+            <div className="hidden md:flex items-center gap-2.5">
+              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-900 text-[11px] font-semibold text-white">
+                {userInitials}
+              </span>
+              <span className="max-w-[220px] truncate text-sm text-slate-600">
+                {user?.email}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => void signOut()}
+              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 outline-none transition hover:bg-slate-50 hover:text-slate-900 focus-visible:ring-2 focus-visible:ring-sky-500"
+            >
+              <LogOut className="h-3.5 w-3.5" /> Sign out
+            </button>
           </div>
-          <button
-            onClick={() => void signOut()}
-            className="inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-medium text-slate-500
-                       hover:text-slate-900 hover:bg-white transition focus-visible:ring-2 focus-visible:ring-sky-500 outline-none"
-          >
-            <LogOut className="w-3.5 h-3.5" /> Sign out
-          </button>
         </div>
       </header>
 
-      {/* ───────── Content ───────── */}
-      <main className="relative z-10 flex-1 flex items-start sm:items-center justify-center px-4 pb-12 pt-6 sm:pt-0">
-        <div className="w-full max-w-xl animate-slide-up">
-          <div className="text-center mb-8">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-sky-50 border border-sky-100 text-sky-700 text-[11px] font-semibold uppercase tracking-wider px-3 py-1">
+      <main className="flex flex-1 items-start justify-center px-4 py-10 sm:items-center sm:py-14">
+        <div className="w-full max-w-5xl animate-slide-up">
+          <div className="mb-8">
+            <p className="text-xs font-semibold uppercase tracking-wider text-sky-700">
               Step 2 of 2 · Workspace
-            </span>
-            <h1 className="mt-4 font-display text-3xl font-bold tracking-tight text-slate-900">
+            </p>
+            <h1 className="mt-2 font-display text-3xl font-bold tracking-tight">
               Choose your workspace
             </h1>
-            <p className="mt-2 text-[15px] text-slate-500 max-w-md mx-auto">
+            <p className="mt-2 max-w-xl text-[15px] leading-relaxed text-slate-600">
               Your permissions, payroll and MoHRE services, and data are scoped
               to the organisation you pick. You can switch any time.
             </p>
           </div>
 
-          <div className="rounded-3xl bg-white border border-slate-200/80 shadow-xl shadow-slate-900/[0.04] p-3 sm:p-4">
-            <div aria-live="assertive" role="alert" className="empty:hidden">
-              {error && (
-                <div className="mb-3 rounded-xl bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-700 flex items-start gap-2.5">
-                  <AlertCircle className="w-4 h-4 mt-0.5 flex-shrink-0" />
-                  <span>{error}</span>
+          <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-lg shadow-slate-900/5">
+            <div className="p-4 sm:p-6">
+              <div aria-live="assertive" role="alert" className="empty:hidden">
+                {error && (
+                  <div className="mb-4 flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+                    <AlertCircle className="mt-0.5 h-4 w-4 flex-shrink-0" />
+                    <span>{error}</span>
+                  </div>
+                )}
+              </div>
+
+              {showSearch(orgs.length) && (
+                <div className="relative mb-4">
+                  <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                  <input
+                    type="search"
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    placeholder={`Search ${orgs.length} organisations…`}
+                    aria-label="Search organisations"
+                    autoFocus
+                    className="h-11 w-full rounded-xl border border-slate-200 bg-white pl-11 pr-4 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-sky-500 focus:ring-4 focus:ring-sky-500/15"
+                  />
                 </div>
+              )}
+
+              {orgs.length === 0 ? (
+                <div className="px-6 py-8 text-center">
+                  <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl border border-slate-200 bg-slate-50">
+                    <Building className="h-6 w-6 text-slate-400" />
+                  </div>
+                  <p className="mt-3 text-sm font-semibold">
+                    No organisation linked yet
+                  </p>
+                  <p className="mt-1 text-sm text-slate-500">
+                    Submit an organisation onboarding request to get started.
+                  </p>
+                </div>
+              ) : filtered.length === 0 ? (
+                <div className="px-6 py-8 text-center">
+                  <p className="break-words text-sm font-semibold">
+                    No matches for “{query}”
+                  </p>
+                  <p className="mt-1 text-sm text-slate-500">
+                    Check the spelling or clear the search.
+                  </p>
+                </div>
+              ) : (
+                <ul
+                  className={`grid grid-cols-1 gap-3 sm:grid-cols-2 ${
+                    showSearch(orgs.length)
+                      ? '-m-1 max-h-[420px] overflow-y-auto p-1'
+                      : ''
+                  }`}
+                >
+                  {filtered.map((org) => {
+                    const active = pending?.id === org.id;
+                    const selectable = org.status === 'ACTIVE';
+                    return (
+                      <li key={org.id}>
+                        <button
+                          type="button"
+                          onClick={() => selectable && setPendingId(org.id)}
+                          disabled={!selectable}
+                          aria-pressed={active}
+                          className={`group flex h-full w-full flex-col rounded-xl border p-4 text-left outline-none transition focus-visible:ring-4 focus-visible:ring-sky-500/30 ${
+                            active
+                              ? 'border-sky-600 bg-sky-50/60 shadow-md ring-1 ring-sky-600'
+                              : selectable
+                                ? 'cursor-pointer border-slate-200 bg-white shadow-sm hover:-translate-y-0.5 hover:border-slate-400 hover:shadow-md'
+                                : 'cursor-not-allowed border-slate-200 bg-slate-50'
+                          }`}
+                        >
+                          <span className="flex w-full items-start justify-between gap-3">
+                            <span
+                              className={`flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-xl bg-gradient-to-br ${tintFor(org.id)} text-sm font-bold text-white ${selectable ? '' : 'grayscale opacity-60'}`}
+                            >
+                              {initials(org.name)}
+                            </span>
+                            {active ? (
+                              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-sky-600">
+                                <Check className="h-3.5 w-3.5 text-white" />
+                              </span>
+                            ) : selectable ? (
+                              <ChevronRight className="h-5 w-5 text-slate-400 transition group-hover:translate-x-0.5 group-hover:text-slate-900" />
+                            ) : (
+                              <Lock
+                                className="h-4 w-4 text-slate-400"
+                                aria-label={`${org.status} — unavailable`}
+                              />
+                            )}
+                          </span>
+
+                          <span className="mt-4 line-clamp-2 break-words text-base font-semibold leading-snug">
+                            {org.name}
+                          </span>
+                          <span className="mt-1 break-all font-mono text-xs text-slate-500">
+                            {org.code}
+                          </span>
+
+                          <span className="mt-auto flex flex-wrap items-center gap-2 pt-4">
+                            <span
+                              className={`rounded-full border px-2 py-0.5 text-[10.5px] font-semibold uppercase tracking-wide ${statusTone(org.status)}`}
+                            >
+                              {org.status}
+                            </span>
+                            {org.isDefault && (
+                              <span className="rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[10.5px] font-semibold uppercase tracking-wide text-slate-600">
+                                Default
+                              </span>
+                            )}
+                          </span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+
+              {user?.canOnboardCompany && (
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => navigate(ONBOARDING_ROUTE)}
+                  className="group mt-4 flex w-full items-center gap-4 rounded-xl border border-dashed border-slate-400 p-4 text-left outline-none transition hover:border-slate-900 hover:bg-slate-50 focus-visible:ring-4 focus-visible:ring-sky-500/30 disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  <span className="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-xl bg-slate-900 text-white">
+                    <Plus className="h-5 w-5" />
+                  </span>
+
+                  <span className="flex-1">
+                    <span className="block text-base font-semibold">
+                      Onboard New Company
+                    </span>
+                    <span className="block text-sm text-slate-500">
+                      Submit an organisation onboarding request
+                    </span>
+                  </span>
+                  <ChevronRight className="h-5 w-5 flex-shrink-0 text-slate-400 transition group-hover:translate-x-0.5 group-hover:text-slate-900" />
+                </button>
+              )}
+
+              {hasDefaultActive && (
+                <p className="mt-3 text-xs text-slate-500">
+                  Your default organisation is pre-selected. You can change it
+                  before continuing.
+                </p>
               )}
             </div>
 
-            {showSearch(orgs.length) && (
-              <div className="relative mb-3">
-                <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none" />
-                <input
-                  type="search"
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  placeholder={`Search ${orgs.length} organisations…`}
-                  aria-label="Search organisations"
-                  autoFocus
-                  className="w-full h-11 rounded-xl border border-slate-200 bg-slate-50 pl-11 pr-4 text-sm text-slate-900 placeholder:text-slate-400
-                             outline-none transition focus:bg-white focus:border-sky-500 focus:ring-4 focus:ring-sky-500/15"
-                />
-              </div>
-            )}
-
-            {orgs.length === 0 ? (
-              <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/60 px-6 py-10 text-center">
-                <div className="w-12 h-12 mx-auto rounded-2xl bg-white border border-slate-200 flex items-center justify-center">
-                  <Building className="w-6 h-6 text-slate-300" />
-                </div>
-                <p className="mt-3 text-sm font-semibold text-slate-800">
-                  No organisation linked yet
-                </p>
-                <p className="text-sm text-slate-500 mt-1">
-                  Submit an organisation onboarding request to get started.
-                </p>
-              </div>
-            ) : filtered.length === 0 ? (
-              <div className="px-6 py-10 text-center">
-                <p className="text-sm font-semibold text-slate-800">
-                  No matches for “{query}”
-                </p>
-                <p className="text-sm text-slate-500 mt-1">
-                  Check the spelling or clear the search.
-                </p>
-              </div>
-            ) : (
-              <ul
-                className={`space-y-1.5 ${
-                  showSearch(orgs.length)
-                    ? 'max-h-[360px] overflow-y-auto pr-1'
-                    : ''
-                }`}
-              >
-                {filtered.map((org) => {
-                  const active = pending?.id === org.id;
-                  const selectable = org.status === 'ACTIVE';
-                  return (
-                    <li key={org.id}>
-                      <button
-                        type="button"
-                        onClick={() => selectable && setPendingId(org.id)}
-                        disabled={!selectable}
-                        aria-pressed={active}
-                        className={`group w-full flex items-center gap-4 rounded-2xl border px-4 py-3.5 text-left transition
-                          focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-sky-500/20
-                          ${selectable ? 'cursor-pointer' : 'cursor-not-allowed opacity-60'}
-                          ${
-                            active
-                              ? 'border-sky-400 bg-sky-50/70'
-                              : selectable
-                                ? 'border-transparent hover:border-slate-200 hover:bg-slate-50'
-                                : 'border-transparent bg-slate-50/40'
-                          }`}
-                      >
-                        <span
-                          className={`w-11 h-11 rounded-xl bg-gradient-to-br ${tintFor(org.id)} text-white text-sm font-bold
-                                      flex items-center justify-center flex-shrink-0 shadow-sm`}
-                        >
-                          {initials(org.name)}
-                        </span>
-                        <span className="flex-1 min-w-0">
-                          <span className="block text-[15px] font-semibold text-slate-900 truncate">
-                            {org.code} — {org.name}
-                          </span>
-                          <span
-                            className={`mt-1 inline-flex items-center rounded-full border px-2 py-0.5 text-[10.5px] font-semibold uppercase tracking-wide ${statusTone(org.status)}`}
-                          >
-                            {org.status}
-                          </span>
-                        </span>
-                        {active ? (
-                          <span className="w-6 h-6 rounded-full bg-sky-500 flex items-center justify-center flex-shrink-0">
-                            <Check className="w-3.5 h-3.5 text-white" />
-                          </span>
-                        ) : selectable ? (
-                          <ChevronRight className="w-5 h-5 text-slate-300 flex-shrink-0 transition group-hover:text-sky-500 group-hover:translate-x-0.5" />
-                        ) : (
-                          <Lock
-                            className="w-4 h-4 text-slate-300 flex-shrink-0"
-                            aria-label={`${org.status} — unavailable`}
-                          />
-                        )}
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-
-            {hasDefaultActive && (
-              <p className="mt-3 px-2 text-xs text-slate-400">
-                Your default organisation is pre-selected. You can change it
-                before continuing.
+            <div className="flex flex-col gap-3 border-t border-slate-200 bg-slate-50 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+              <p className="min-w-0 truncate text-sm text-slate-500">
+                {pending ? (
+                  <>
+                    Selected:{' '}
+                    <span className="font-semibold text-slate-900">
+                      {pending.name}
+                    </span>
+                  </>
+                ) : (
+                  'No organisation selected'
+                )}
               </p>
-            )}
+              <button
+                type="button"
+                disabled={!canProceed || saving}
+                onClick={() => void proceed()}
+                className="flex h-11 flex-shrink-0 items-center justify-center gap-2 rounded-lg bg-slate-900 px-5 text-sm font-semibold text-white outline-none transition hover:bg-slate-800 focus-visible:ring-4 focus-visible:ring-sky-500/30 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                {saving ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" /> Saving…
+                  </>
+                ) : (
+                  <>
+                    Continue to Dashboard <ChevronRight className="h-4 w-4" />
+                  </>
+                )}
+              </button>
+            </div>
           </div>
 
-          <button
-            type="button"
-            disabled={!canProceed || saving}
-            onClick={() => void proceed()}
-            className="mt-5 w-full h-12 rounded-xl bg-slate-900 text-white text-sm font-semibold
-                       hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed transition
-                       flex items-center justify-center gap-2"
-          >
-            {saving ? (
-              <>
-                <Loader2 className="w-4 h-4 animate-spin" /> Saving…
-              </>
-            ) : (
-              <>
-                Continue to Dashboard <ChevronRight className="w-4 h-4" />
-              </>
-            )}
-          </button>
-
-          <p className="mt-4 flex items-center justify-center gap-1.5 text-xs text-slate-400">
-            <Lock className="w-3 h-3" /> Access is enforced per organisation on
+          <p className="mt-5 flex items-center justify-center gap-1.5 text-xs text-slate-500">
+            <Lock className="h-3 w-3" /> Access is enforced per organisation on
             every request.
           </p>
         </div>

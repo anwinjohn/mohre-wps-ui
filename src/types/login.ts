@@ -18,6 +18,7 @@ export interface SessionUser extends AppUser {
   isPortalAdmin: boolean;
   primaryOrganizationId: string | null;
   requiresPasswordChange: boolean;
+  canOnboardCompany: boolean;
 }
 
 export interface SessionToken {
