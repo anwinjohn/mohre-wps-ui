@@ -17,10 +17,10 @@ export interface SidebarProps {
 
 const GROUP_LABELS: Record<string, string> = {
   services: 'Services',
-  insights: 'Insights',
-  account: 'Account',
-  operations: 'Operations',
-  treasury: 'Treasury',
+  dashboard: 'Dashboard',
+  payroll: 'Payroll',
+  mohre: 'MoHRE Service',
+  admin: 'Admin',
 };
 
 function groupLabel(group: string): string {
@@ -80,10 +80,13 @@ function NavItemRow({
   unreadCount,
 }: SidebarNavItemRowProps) {
   const Icon = MENU_ICONS[item.icon] ?? MENU_ICONS.dashboard;
-  const visibleChildren = item.children.filter((c) => c.permissions.view === true);
+  const visibleChildren = item.children.filter(
+    (c) => c.permissions.view === true
+  );
   const hasKids = visibleChildren.length > 0;
   const childActive =
-    hasKids && visibleChildren.some((c) => c.path === active || c.id === active);
+    hasKids &&
+    visibleChildren.some((c) => c.path === active || c.id === active);
   const [open, setOpen] = useState(false);
   const expanded = hasKids && (open || childActive);
 
@@ -352,7 +355,9 @@ export function Sidebar({
                 <NavLink
                   to="/settings/trusted-devices"
                   end
-                  className={({ isActive }) => `d-nav${isActive ? ' active' : ''}`}
+                  className={({ isActive }) =>
+                    `d-nav${isActive ? ' active' : ''}`
+                  }
                   onClick={() => {
                     onSelect('trusted-devices');
                     onClose();

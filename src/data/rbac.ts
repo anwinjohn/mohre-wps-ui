@@ -17,34 +17,35 @@ const m = (
   order: number,
   supportedActions: PermissionAction[] = VIEW,
   extra: Partial<MenuItem> = {}
-): MenuItem => ({
-  id,
-  parentId,
-  label,
-  path,
-  icon,
-  order,
-  supportedActions,
-  description: '',
-  active: true,
-  superAdminOnly: false,
-  revoked: false,
-  revokedAt: null,
-  ...extra,
-} as MenuItem);
+): MenuItem =>
+  ({
+    id,
+    parentId,
+    label,
+    path,
+    icon,
+    order,
+    supportedActions,
+    description: '',
+    active: true,
+    superAdminOnly: false,
+    revoked: false,
+    revokedAt: null,
+    ...extra,
+  }) as MenuItem;
 
 /* Sidebar section per top-level menu. Children inherit their parent's group
    at runtime; the group is only authored here on the parent. */
 const GROUP_OF: Record<string, string> = {
-  dashboard: 'services',
-  employees: 'operations',
+  dashboard: 'dashboard',
+  employees: 'services',
   wps: 'services',
-  remit: 'treasury',
+  remit: 'services',
   mohre: 'services',
-  reports: 'insights',
-  notifications: 'account',
-  settings: 'account',
-  help: 'account',
+  reports: 'services',
+  notifications: 'services',
+  settings: 'admin',
+  help: 'services',
 };
 const withGroup = (id: string) => ({
   key: id,

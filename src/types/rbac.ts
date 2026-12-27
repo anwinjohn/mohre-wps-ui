@@ -1,5 +1,11 @@
 export const SUPER_ADMIN_CODE = 'super-admin';
-export const MENU_GROUPS = ['account', 'operations', 'treasury'] as const;
+export const MENU_GROUPS = [
+  'dashboard',
+  'services',
+  'payroll',
+  'mohre',
+  'admin',
+] as const;
 
 /* ================= actions ================= */
 export type PermissionAction =

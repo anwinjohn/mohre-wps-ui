@@ -310,7 +310,7 @@ function MenuFormModal({
               className="a-input"
               list={`${formId}-groups`}
               value={group}
-              placeholder="account, operations, treasury…"
+              placeholder="dashboard, services, payroll..."
               disabled={isChild}
               onChange={(e) => setGroup(e.target.value)}
               aria-invalid={submitted && !!errors.group}
