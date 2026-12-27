@@ -115,11 +115,10 @@ try {
 
 /* ---------- Token store + refresh coordination ---------- */
 
-const SYNC_TOKEN_KEY = 'wps_connect_access_token_sync';
-export const ONBOARDING_APPROVAL_REQUIRES_KEY =
-  'wps_connect_onboarding_approval';
-export const HIBP_VALIDATION_REQUIRES_KEY = 'wps_connect_hibp_flag';
-export const IS_DEMO_LOGIN_ACCOUNT = 'wps_connect_is_demo_login';
+const SYNC_TOKEN_KEY = 'wps_connect_sync';
+export const ONBOARDING_APPROVAL_REQUIRES_KEY = 'wps_connect_onboarding';
+export const HIBP_VALIDATION_REQUIRES_KEY = 'wps_connect_hibp';
+export const IS_DEMO_LOGIN_ACCOUNT = 'wps_connect_demo';
 
 let userAccessToken: string | null = null;
 let userAccessTokenExpiresAt = 0;

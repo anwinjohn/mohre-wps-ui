@@ -268,6 +268,7 @@ export async function registerCompany(
     '/v1/company/registration/doRegister',
     payload
   );
+  console.log('register res : ', raw.data);
   const { wsiRefNo, referenceId, message, items } = unwrap(
     raw.data,
     "We couldn't submit this registration."
