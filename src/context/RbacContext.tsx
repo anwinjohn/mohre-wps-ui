@@ -33,6 +33,7 @@ import type {
   RoleInput,
   RoleMenuPermission,
 } from '../types/rbac';
+import { useSession } from './useSession';
 
 interface RbacState {
   menus: MenuItem[];
@@ -72,12 +73,19 @@ function commitMenus(prev: RbacState, menus: MenuItem[]): RbacState {
 }
 
 export function RbacProvider({ children }: { children: ReactNode }) {
+  const { status } = useSession();
   const [state, setState] = useState<RbacState>({ menus: [], roles: [] });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [loadSeq, setLoadSeq] = useState(0);
 
+  // Wait for the session to resolve before the first load: the admin
+  // endpoints require an access token, and firing while status is still
+  // 'loading' or 'anonymous' only produces a 401 the user must retry.
+  const ready = status === 'authenticated';
+
   useEffect(() => {
+    if (!ready) return;
     let active = true;
     setLoading(true);
     setError(null);
@@ -96,7 +104,7 @@ export function RbacProvider({ children }: { children: ReactNode }) {
     return () => {
       active = false;
     };
-  }, [loadSeq]);
+  }, [ready, loadSeq]);
 
   const retry = useCallback(() => setLoadSeq((n) => n + 1), []);
 

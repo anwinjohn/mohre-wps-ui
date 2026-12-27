@@ -211,6 +211,21 @@ export function getSessionContext(): SessionContextValue {
   return sessionContext;
 }
 
+/**
+ * Correlation id for one logged-in session: stamped on every request so the
+ * backend can tie all API activity to the same login session. Set when a
+ * session becomes active, cleared on sign-out/timeout. Callers may still
+ * override the header explicitly (e.g. the login flow's per-attempt id).
+ */
+let clientSessionId: string | null = null;
+
+export function setClientSessionId(id: string | null): void {
+  clientSessionId = id;
+}
+export function getClientSessionId(): string | null {
+  return clientSessionId;
+}
+
 /* ---------- Hybrid crypto: ECDH(P-256) + HKDF + AES-256-GCM ---------- */
 
 let cachedServerKey: CryptoKey | null = null;
@@ -1052,6 +1067,9 @@ function applyAuthHeaders(
   }
   if (sessionContext.organisationId && !next['X-Organisation-Id']) {
     next['X-Organisation-Id'] = sessionContext.organisationId;
+  }
+  if (clientSessionId && !next['X-Client-Session-Id']) {
+    next['X-Client-Session-Id'] = clientSessionId;
   }
   return { headers: next, timestamp: next['X-Timestamp'] };
 }

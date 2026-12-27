@@ -8,11 +8,13 @@ import {
 } from 'react';
 import {
   setSessionContext,
+  setClientSessionId,
   setAuthToken,
   setRefreshToken,
   setAuthFailureHandler,
   silentTokenRefresh,
 } from '../services/apiClient';
+import { beginClientSession, getOrCreateClientSessionId } from '../services/clientSession';
 import { getBasicUserAccess, getUserAccess } from '../services/accessApi';
 import { loader } from '../services/loader/loaderService';
 import { permissionGuard } from '../services/permissionGuard';
@@ -59,6 +61,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     void loadUserSession().then((restored) => {
       if (!active) return;
       if (restored) {
+        setClientSessionId(getOrCreateClientSessionId('login'));
         void setAuthToken(
           restored.token.accessToken,
           Date.parse(restored.token.expiresAt)
@@ -179,6 +182,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setStatus('anonymous');
       throw new Error('Login response carried an expired token');
     }
+    setClientSessionId(beginClientSession('login'));
     const selected = pickInitialOrganization(next.organizations);
     const stored: UserSession = { ...next, selectedOrganization: selected };
     await persistUserSession(stored);
@@ -283,6 +287,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     await setAuthToken(null);
     setRefreshToken(null);
     setSessionContext({ userId: null, organisationId: null });
+    setClientSessionId(null);
     accessSeq.current += 1;
     inFlight.current.clear();
     setAccess(null);
