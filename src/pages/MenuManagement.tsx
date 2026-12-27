@@ -13,6 +13,7 @@ import {
   RotateCcw,
   Search,
   ShieldOff,
+  TriangleAlert,
 } from 'lucide-react';
 import {
   Badge,
@@ -748,6 +749,8 @@ function MenuManagementContent() {
     menus,
     roles,
     loading,
+    error,
+    retry,
     saveMenu,
     moveMenu,
     setMenuActive,
@@ -845,11 +848,11 @@ function MenuManagementContent() {
         reorderDisabled={filtering}
         childCount={menus.filter((m) => m.parentId === menu.id).length}
         onEdit={() => setForm({ menu, presetParentId: menu.parentId })}
-        onMove={(dir) => moveMenu(menu.id, dir)}
-        onToggleActive={(v) => setMenuActive(menu.id, v)}
-        onToggleSuper={(v) => setMenuSuperAdminOnly(menu.id, v)}
+        onMove={(dir) => void moveMenu(menu.id, dir)}
+        onToggleActive={(v) => void setMenuActive(menu.id, v)}
+        onToggleSuper={(v) => void setMenuSuperAdminOnly(menu.id, v)}
         onRevoke={() => setRevokeTarget(menu)}
-        onRestore={() => restoreMenu(menu.id)}
+        onRestore={() => void restoreMenu(menu.id)}
         {...extra}
       />
     );
@@ -932,6 +935,21 @@ function MenuManagementContent() {
 
         {loading ? (
           <RowsSkeleton count={6} />
+        ) : error ? (
+          <EmptyState
+            icon={TriangleAlert}
+            title="Couldn't load the menu tree"
+            text={error}
+            action={
+              <button
+                type="button"
+                className="a-btn a-btn--primary"
+                onClick={retry}
+              >
+                Try again
+              </button>
+            }
+          />
         ) : menus.length === 0 ? (
           <EmptyState
             icon={ListTree}
@@ -1016,7 +1034,7 @@ function MenuManagementContent() {
           target={form}
           onClose={() => setForm(null)}
           onSubmit={(input) => {
-            saveMenu(input, form.menu?.id);
+            void saveMenu(input, form.menu?.id);
             // reveal the new/edited item's parent so the change is visible
             if (input.parentId) {
               setExpandedIds((prev) => new Set(prev).add(input.parentId!));
@@ -1032,7 +1050,7 @@ function MenuManagementContent() {
           confirmLabel="Revoke for all roles"
           onCancel={() => setRevokeTarget(null)}
           onConfirm={() => {
-            revokeMenuGlobally(revokeTarget.id);
+            void revokeMenuGlobally(revokeTarget.id);
             setRevokeTarget(null);
           }}
         >

@@ -375,3 +375,273 @@ Notes for implementers:
   tree is navigation, not authorization.
 - The basic-user role should return a minimal tree (e.g. dashboard + company
   onboarding + help) so the onboarding shell renders a usable sidebar.
+
+---
+
+## 3. Admin menu & role endpoints (Menu Management / Role Management)
+
+The management screens (`/settings/menus`, `/settings/roles`) consume the
+CRUD endpoints below through the app's encrypted API client. All routes are
+admin-only (super-admin or a role holding the corresponding menu grants);
+requests carry the same `Authorization` / `X-User-Id` / `X-Organisation-Id`
+headers as `/v1/user/access`.
+
+### 3.1 `GET /v1/admin/menus` — menu catalogue
+
+Response `200 OK` — parents and children in one flat, `order`-sorted list
+(depth ≤ 2; children carry `parentId`):
+
+```jsonc
+{
+  "menus": [
+    {
+      "id": "wps",
+      "parentId": null,
+      "key": "wps",
+      "label": "WPS Services",
+      "path": "/wps",
+      "icon": "shield",
+      "group": "services",
+      "title": "WPS Services",
+      "subtitle": "Wage Protection System services",
+      "element": "",
+      "description": "Salary file submission under WPS.",
+      "order": 2,
+      "supportedActions": ["view"],
+      "active": true,
+      "superAdminOnly": false,
+      "revoked": false,
+      "revokedAt": null,
+      "isDashboard": false
+    },
+    {
+      "id": "wps-files",
+      "parentId": "wps",
+      "key": "wpsFiles",
+      "label": "Salary Files",
+      "path": "/wps/salary-files",
+      "icon": "wallet",
+      "group": "services",
+      "title": "Salary Files",
+      "subtitle": "Upload and approve SIF files",
+      "element": "../pages/ModulePlaceholder",
+      "description": "",
+      "order": 1,
+      "supportedActions": ["view", "create", "edit", "delete", "upload", "download", "export", "submit", "approve", "release"],
+      "active": true,
+      "superAdminOnly": false,
+      "revoked": false,
+      "revokedAt": null,
+      "isDashboard": false
+    }
+  ]
+}
+```
+
+### 3.2 `POST /v1/admin/menus` — create menu
+
+Request body (the client's `MenuInput`; server generates `id`, `order` is
+appended last among siblings, and status flags start at their defaults):
+
+```jsonc
+{
+  "key": "wpsFiles",
+  "label": "Salary Files",
+  "path": "/wps/salary-files",
+  "icon": "wallet",
+  "group": "services",
+  "title": "Salary Files",
+  "subtitle": "Upload and approve SIF files",
+  "element": "../pages/ModulePlaceholder",
+  "description": "",
+  "parentId": "wps",          // null for a top-level menu
+  "supportedActions": ["view", "create", "upload"],
+  "superAdminOnly": false,
+  "isDashboard": false
+}
+```
+
+Response `201 Created`: the full persisted `MenuItem` (same schema as
+3.1). Validation failures return `422` with `{"detail": "..."}`; duplicate
+`key` or `path` returns `409 Conflict`.
+
+### 3.3 `PUT /v1/admin/menus/{id}` — update menu
+
+Request body: identical to 3.2 (full `MenuInput`). A changed `parentId`
+re-parents the menu (last among the new siblings). Response `200 OK`: the
+updated `MenuItem`. `409` when re-parenting would exceed depth 2 or create a
+cycle.
+
+### 3.4 `PATCH /v1/admin/menus/{id}` — status flags
+
+```jsonc
+// any subset of:
+{ "active": false }
+{ "superAdminOnly": true }
+{ "revoked": true }            // client also renders revokedAt from the response
+```
+
+Response `200 OK`: the updated `MenuItem`.
+
+### 3.5 `PATCH /v1/admin/menus/{id}/order` — sibling reorder
+
+```jsonc
+{ "order": 0 }                 // final position among same-parent siblings
+```
+
+Response `204 No Content`. The client sends one PATCH per affected sibling
+after a move; the server should normalise gaps on read.
+
+### 3.6 `GET /v1/admin/roles` — role list
+
+Response `200 OK`:
+
+```jsonc
+{
+  "roles": [
+    {
+      "id": "role-company-admin",
+      "name": "Company Admin",
+      "code": "company-admin",
+      "description": "Runs the organisation account day to day.",
+      "active": true,
+      "system": false,
+      "userCount": 4,
+      "permissions": [
+        { "menuId": "dashboard", "actions": ["view"] },
+        { "menuId": "wps-files", "actions": ["view", "download", "export"] }
+      ],
+      "createdAt": "2026-01-05T08:00:00.000Z"
+    }
+  ]
+}
+```
+
+### 3.7 `POST /v1/admin/roles` — create role
+
+```jsonc
+{
+  "name": "Payroll Maker",
+  "code": "payroll-maker",
+  "description": "Prepares and uploads wage files. Cannot approve.",
+  "active": true
+}
+```
+
+Response `201 Created`: the full `Role` (empty `permissions`, server-set
+`id`, `system: false`, `userCount: 0`, `createdAt`). Duplicate `code`
+returns `409 Conflict`.
+
+### 3.8 `PUT /v1/admin/roles/{id}` — update role
+
+Body identical to 3.7. For `system` roles the server must ignore `code` and
+`active` changes. Response `200 OK`: updated `Role`.
+
+### 3.9 `DELETE /v1/admin/roles/{id}`
+
+Response `204 No Content`. `409` when the role is `system`-protected or
+still assigned to users.
+
+### 3.10 `PUT /v1/admin/roles/{id}/permissions` — replace grants
+
+```jsonc
+{
+  "permissions": [
+    { "menuId": "dashboard", "actions": ["view"] },
+    { "menuId": "wps-files", "actions": ["view", "create", "upload", "submit"] },
+    { "menuId": "wps", "actions": ["view"] }
+  ]
+}
+```
+
+Server-side rules (mirroring the client sanitiser): drop actions the menu
+does not support; imply `view` and any required actions (e.g. `approve_l2`
+implies `approve`); a child grant implies `view` on its parent; reject
+grants on globally-revoked or super-admin-only menus for non-super roles.
+Response `200 OK`: the sanitised, persisted `Role`.
+
+### 3.11 Error envelope
+
+All admin endpoints share the platform error body; `42501`-style RLS or
+permission denials surface as `403`:
+
+```json
+{ "detail": "Only an active role can be assigned new permissions." }
+```
+
+### 3.12 Python sketch (FastAPI) — admin router
+
+```python
+router = APIRouter(prefix="/v1/admin", tags=["rbac-admin"], dependencies=[Depends(require_super_admin)])
+
+
+class MenuIn(BaseModel):
+    key: str
+    label: str
+    path: str
+    icon: str
+    group: str
+    title: str
+    subtitle: str = ""
+    element: str = ""
+    description: str = ""
+    parentId: uuid.UUID | None = None
+    supportedActions: list[str]
+    superAdminOnly: bool = False
+    isDashboard: bool = False
+
+
+class RoleIn(BaseModel):
+    name: str
+    code: str
+    description: str = ""
+    active: bool = True
+
+
+class GrantsIn(BaseModel):
+    permissions: list[RoleMenuPermission]  # {menuId, actions[]}
+
+
+@router.get("/menus", response_model=dict[str, list[MenuItemOut]])
+async def list_menus(db: AsyncSession = Depends(get_session)) -> dict[str, list[MenuItemOut]]:
+    rows = (await db.execute(select(Menu).order_by(Menu.parent_id, Menu.order))).scalars().all()
+    return {"menus": [MenuItemOut.model_validate(m) for m in rows]}
+
+
+@router.post("/menus", status_code=201, response_model=MenuItemOut)
+async def add_menu(body: MenuIn, db: AsyncSession = Depends(get_session)) -> MenuItem: ...
+
+
+@router.put("/menus/{menu_id}", response_model=MenuItemOut)
+async def edit_menu(menu_id: uuid.UUID, body: MenuIn, db: AsyncSession = Depends(get_session)) -> MenuItem: ...
+
+
+@router.patch("/menus/{menu_id}", response_model=MenuItemOut)
+async def menu_flags(menu_id: uuid.UUID, body: MenuFlagsIn, db: AsyncSession = Depends(get_session)) -> MenuItem: ...
+
+
+@router.patch("/menus/{menu_id}/order", status_code=204)
+async def menu_order(menu_id: uuid.UUID, body: OrderIn, db: AsyncSession = Depends(get_session)) -> None: ...
+
+
+@router.get("/roles", response_model=dict[str, list[RoleOut]])
+async def list_roles(db: AsyncSession = Depends(get_session)) -> dict[str, list[Role]]: ...
+
+
+@router.post("/roles", status_code=201, response_model=RoleOut)
+async def add_role(body: RoleIn, db: AsyncSession = Depends(get_session)) -> Role: ...
+
+
+@router.put("/roles/{role_id}", response_model=RoleOut)
+async def edit_role(role_id: uuid.UUID, body: RoleIn, db: AsyncSession = Depends(get_session)) -> Role: ...
+
+
+@router.delete("/roles/{role_id}", status_code=204)
+async def remove_role(role_id: uuid.UUID, db: AsyncSession = Depends(get_session)) -> None: ...
+
+
+@router.put("/roles/{role_id}/permissions", response_model=RoleOut)
+async def put_grants(role_id: uuid.UUID, body: GrantsIn, db: AsyncSession = Depends(get_session)) -> Role:
+    # sanitise (unsupported actions, implied view/dependencies, parent view)
+    # then replace RoleMenuPermission rows atomically and return the role.
+```

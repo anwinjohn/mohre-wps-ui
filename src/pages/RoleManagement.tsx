@@ -822,8 +822,16 @@ function PermissionMatrix({
 
 /* ================= screen ================= */
 function RoleManagementContent() {
-  const { menus, roles, loading, saveRole, deleteRole, setRolePermissions } =
-    useRbac();
+  const {
+    menus,
+    roles,
+    loading,
+    error: rbacError,
+    retry: retryRbac,
+    saveRole,
+    deleteRole,
+    setRolePermissions,
+  } = useRbac();
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [draft, setDraft] = useState<Grants>({});
@@ -954,6 +962,17 @@ function RoleManagementContent() {
       </section>
 
       {/* ---------- notices ---------- */}
+      {rbacError && (
+        <div className="rm-banner rm-banner--warn" role="alert">
+          <TriangleAlert aria-hidden="true" />
+          <span>
+            <strong>Something went wrong.</strong> {rbacError}{' '}
+            <button type="button" className="d-link" onClick={() => void retryRbac()}>
+              Try again
+            </button>
+          </span>
+        </div>
+      )}
       {selected && superAdmin && (
         <div className="rm-banner rm-banner--super" role="note">
           <ShieldCheck aria-hidden="true" />
@@ -1058,7 +1077,7 @@ function RoleManagementContent() {
                 type="button"
                 className="a-btn a-btn--primary"
                 onClick={() =>
-                  setRolePermissions(selected.id, toPermissions(draft))
+                  void setRolePermissions(selected.id, toPermissions(draft))
                 }
               >
                 Save changes
@@ -1074,11 +1093,16 @@ function RoleManagementContent() {
           role={formOpen === 'edit' ? (selected ?? undefined) : undefined}
           onClose={() => setFormOpen(null)}
           onSubmit={(input) => {
-            const id = saveRole(
+            void saveRole(
               input,
               formOpen === 'edit' ? selected?.id : undefined
-            );
-            if (formOpen === 'create') setSelectedId(id);
+            )
+              .then((id) => {
+                if (formOpen === 'create') setSelectedId(id);
+              })
+              .catch(() => {
+                /* surfaced through the context error banner */
+              });
             setFormOpen(null);
           }}
         />
@@ -1090,7 +1114,7 @@ function RoleManagementContent() {
           confirmLabel="Delete role"
           onCancel={() => setDeleteOpen(false)}
           onConfirm={() => {
-            deleteRole(selected.id);
+            void deleteRole(selected.id);
             setSelectedId(null);
             setDeleteOpen(false);
           }}

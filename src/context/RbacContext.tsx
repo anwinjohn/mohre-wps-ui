@@ -7,9 +7,19 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { MOCK_MENUS, MOCK_ROLES } from '../data/rbac';
 import {
-  byOrder,
+  createMenu,
+  createRole,
+  deleteRoleApi,
+  getMenus,
+  getRoles,
+  patchMenu as patchMenuApi,
+  reorderMenu,
+  setRolePermissionsApi,
+  updateMenu,
+  updateRole,
+} from '../services/rbacAdminApi';
+import {
   canReparent,
   childrenOf,
   normalizeOrders,
@@ -19,7 +29,6 @@ import {
 import type {
   MenuInput,
   MenuItem,
-  PermissionAction,
   Role,
   RoleInput,
   RoleMenuPermission,
@@ -32,23 +41,29 @@ interface RbacState {
 
 export interface RbacContextValue extends RbacState {
   loading: boolean;
-  saveMenu: (input: MenuInput, id?: string) => void;
-  moveMenu: (id: string, direction: -1 | 1) => void;
-  setMenuActive: (id: string, active: boolean) => void;
-  setMenuSuperAdminOnly: (id: string, value: boolean) => void;
-  revokeMenuGlobally: (id: string) => void;
-  restoreMenu: (id: string) => void;
-  saveRole: (input: RoleInput, id?: string) => string;
-  deleteRole: (id: string) => void;
+  /** Set when the initial load (or a mutation round-trip) failed. */
+  error: string | null;
+  retry: () => void;
+  saveMenu: (input: MenuInput, id?: string) => Promise<void>;
+  moveMenu: (id: string, direction: -1 | 1) => Promise<void>;
+  setMenuActive: (id: string, active: boolean) => Promise<void>;
+  setMenuSuperAdminOnly: (id: string, value: boolean) => Promise<void>;
+  revokeMenuGlobally: (id: string) => Promise<void>;
+  restoreMenu: (id: string) => Promise<void>;
+  saveRole: (input: RoleInput, id?: string) => Promise<string>;
+  deleteRole: (id: string) => Promise<void>;
   setRolePermissions: (
     roleId: string,
     permissions: RoleMenuPermission[]
-  ) => void;
+  ) => Promise<void>;
 }
 
 const RbacContext = createContext<RbacContextValue | null>(null);
-const uid = (prefix: string) =>
-  `${prefix}-${Math.random().toString(36).slice(2, 9)}`;
+
+function errorMessage(error: unknown): string {
+  if (error instanceof Error && error.message) return error.message;
+  return 'The request failed. Please try again.';
+}
 
 /** Every menu change is committed through here so roles are re-sanitised atomically. */
 function commitMenus(prev: RbacState, menus: MenuItem[]): RbacState {
@@ -59,18 +74,51 @@ function commitMenus(prev: RbacState, menus: MenuItem[]): RbacState {
 export function RbacProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<RbacState>({ menus: [], roles: [] });
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [loadSeq, setLoadSeq] = useState(0);
 
   useEffect(() => {
-    // Replace with your API calls.
-    const t = window.setTimeout(() => {
-      setState({
-        menus: MOCK_MENUS,
-        roles: sanitizeRoles(MOCK_ROLES, MOCK_MENUS),
+    let active = true;
+    setLoading(true);
+    setError(null);
+    const work = Promise.all([getMenus(), getRoles()]);
+    void work
+      .then(([menus, roles]) => {
+        if (!active) return;
+        setState({ menus, roles: sanitizeRoles(roles, menus) });
+        setLoading(false);
+      })
+      .catch((err: unknown) => {
+        if (!active) return;
+        setError(errorMessage(err));
+        setLoading(false);
       });
-      setLoading(false);
-    }, 350);
-    return () => window.clearTimeout(t);
-  }, []);
+    return () => {
+      active = false;
+    };
+  }, [loadSeq]);
+
+  const retry = useCallback(() => setLoadSeq((n) => n + 1), []);
+
+  const run = useCallback(
+    async (mutation: () => Promise<void>) => {
+      setError(null);
+      try {
+        await mutation();
+      } catch (err) {
+        setError(errorMessage(err));
+        // A failed mutation may have left the server and client out of
+        // step; reload the catalogue so the UI reflects the stored truth.
+        try {
+          const [menus, roles] = await Promise.all([getMenus(), getRoles()]);
+          setState({ menus, roles: sanitizeRoles(roles, menus) });
+        } catch {
+          /* keep showing the optimistic state plus the error banner */
+        }
+      }
+    },
+    []
+  );
 
   const patchMenu = useCallback((id: string, fn: (m: MenuItem) => MenuItem) => {
     setState((prev) =>
@@ -81,140 +129,178 @@ export function RbacProvider({ children }: { children: ReactNode }) {
     );
   }, []);
 
-  const saveMenu = useCallback((input: MenuInput, id?: string) => {
-    setState((prev) => {
-      if (!canReparent(prev.menus, id ?? null, input.parentId)) return prev;
-      if (id) {
-        return commitMenus(
-          prev,
-          prev.menus.map((m) =>
-            m.id !== id
-              ? m
-              : {
-                  ...m,
-                  ...input,
-                  order:
-                    m.parentId !== input.parentId
-                      ? Number.MAX_SAFE_INTEGER
-                      : m.order,
-                }
-          )
-        );
-      }
-      const siblings = prev.menus.filter((m) => m.parentId === input.parentId);
-      const created: MenuItem = {
-        id: uid('menu'),
-        ...input,
-        order: siblings.length,
-        active: true,
-        superAdminOnly: false,
-        revoked: false,
-        revokedAt: null,
-      };
-      return commitMenus(prev, [...prev.menus, created]);
-    });
-  }, []);
+  const saveMenu = useCallback(
+    (input: MenuInput, id?: string) =>
+      run(async () => {
+        if (id) {
+          setState((prev) => {
+            if (!canReparent(prev.menus, id, input.parentId)) return prev;
+            return commitMenus(
+              prev,
+              prev.menus.map((m) =>
+                m.id !== id
+                  ? m
+                  : {
+                      ...m,
+                      ...input,
+                      order:
+                        m.parentId !== input.parentId
+                          ? Number.MAX_SAFE_INTEGER
+                          : m.order,
+                    }
+              )
+            );
+          });
+          await updateMenu(id, input);
+        } else {
+          await createMenu(input);
+          const menus = await getMenus();
+          setState((prev) => commitMenus(prev, menus));
+        }
+      }),
+    [run]
+  );
 
-  const moveMenu = useCallback((id: string, direction: -1 | 1) => {
-    setState((prev) => {
-      const target = prev.menus.find((m) => m.id === id);
-      if (!target) return prev;
-      const siblings = childrenOf(prev.menus, target.parentId);
-      const i = siblings.findIndex((m) => m.id === id);
-      const j = i + direction;
-      if (i < 0 || j < 0 || j >= siblings.length) return prev;
-      const reordered = [...siblings];
-      [reordered[i], reordered[j]] = [reordered[j], reordered[i]];
-      const order = new Map(reordered.map((m, idx) => [m.id, idx] as const));
-      return {
-        ...prev,
-        menus: prev.menus.map((m) => ({
-          ...m,
-          order: order.get(m.id) ?? m.order,
-        })),
-      };
-    });
-  }, []);
+  const moveMenu = useCallback(
+    (id: string, direction: -1 | 1) =>
+      run(async () => {
+        let movedIds: { id: string; order: number }[] = [];
+        setState((prev) => {
+          const target = prev.menus.find((m) => m.id === id);
+          if (!target) return prev;
+          const siblings = childrenOf(prev.menus, target.parentId);
+          const i = siblings.findIndex((m) => m.id === id);
+          const j = i + direction;
+          if (i < 0 || j < 0 || j >= siblings.length) return prev;
+          const reordered = [...siblings];
+          [reordered[i], reordered[j]] = [reordered[j], reordered[i]];
+          const order = new Map(reordered.map((m, idx) => [m.id, idx] as const));
+          movedIds = [...order.entries()].map(([mid, ord]) => ({
+            id: mid,
+            order: ord,
+          }));
+          return {
+            ...prev,
+            menus: prev.menus.map((m) => ({
+              ...m,
+              order: order.get(m.id) ?? m.order,
+            })),
+          };
+        });
+        await Promise.all(
+          movedIds.map((m) => reorderMenu(m.id, m.order))
+        );
+      }),
+    [run]
+  );
 
   const setMenuActive = useCallback(
-    (id: string, active: boolean) => patchMenu(id, (m) => ({ ...m, active })),
-    [patchMenu]
+    (id: string, active: boolean) =>
+      run(async () => {
+        patchMenu(id, (m) => ({ ...m, active }));
+        await patchMenuApi(id, { active });
+      }),
+    [run, patchMenu]
   );
   const setMenuSuperAdminOnly = useCallback(
     (id: string, superAdminOnly: boolean) =>
-      patchMenu(id, (m) => ({ ...m, superAdminOnly })),
-    [patchMenu]
+      run(async () => {
+        patchMenu(id, (m) => ({ ...m, superAdminOnly }));
+        await patchMenuApi(id, { superAdminOnly });
+      }),
+    [run, patchMenu]
   );
   const revokeMenuGlobally = useCallback(
     (id: string) =>
-      patchMenu(id, (m) => ({
-        ...m,
-        revoked: true,
-        revokedAt: new Date().toISOString(),
-      })),
-    [patchMenu]
+      run(async () => {
+        patchMenu(id, (m) => ({
+          ...m,
+          revoked: true,
+          revokedAt: new Date().toISOString(),
+        }));
+        await patchMenuApi(id, { revoked: true });
+      }),
+    [run, patchMenu]
   );
   const restoreMenu = useCallback(
     (id: string) =>
-      patchMenu(id, (m) => ({ ...m, revoked: false, revokedAt: null })),
-    [patchMenu]
+      run(async () => {
+        patchMenu(id, (m) => ({ ...m, revoked: false, revokedAt: null }));
+        await patchMenuApi(id, { revoked: false });
+      }),
+    [run, patchMenu]
   );
 
-  const saveRole = useCallback((input: RoleInput, id?: string): string => {
-    const roleId = id ?? uid('role');
-    setState((prev) => ({
-      ...prev,
-      roles: id
-        ? prev.roles.map((r) =>
-            r.id !== id
-              ? r
-              : r.system
-                ? { ...r, name: input.name, description: input.description } // code + active are locked
-                : { ...r, ...input }
-          )
-        : [
-            ...prev.roles,
-            {
-              id: roleId,
-              ...input,
-              system: false,
-              userCount: 0,
-              permissions: [],
-              createdAt: new Date().toISOString(),
-            },
-          ],
-    }));
-    return roleId;
-  }, []);
-
-  const deleteRole = useCallback((id: string) => {
-    setState((prev) => ({
-      ...prev,
-      roles: prev.roles.filter((r) => r.id !== id || r.system),
-    }));
-  }, []);
-
-  const setRolePermissions = useCallback(
-    (roleId: string, permissions: RoleMenuPermission[]) => {
-      setState((prev) => ({
-        ...prev,
-        roles: prev.roles.map((r) =>
-          r.id !== roleId || r.system
-            ? r
-            : {
-                ...r,
-                permissions: sanitizePermissions(permissions, prev.menus),
-              }
-        ),
-      }));
+  const saveRole = useCallback(
+    async (input: RoleInput, id?: string): Promise<string> => {
+      setError(null);
+      if (id) {
+        try {
+          setState((prev) => ({
+            ...prev,
+            roles: prev.roles.map((r) =>
+              r.id !== id
+                ? r
+                : r.system
+                  ? { ...r, name: input.name, description: input.description }
+                  : { ...r, ...input }
+            ),
+          }));
+          await updateRole(id, input);
+          return id;
+        } catch (err) {
+          setError(errorMessage(err));
+          throw err;
+        }
+      }
+      const created = await createRole(input);
+      setState((prev) => ({ ...prev, roles: [...prev.roles, created] }));
+      return created.id;
     },
     []
+  );
+
+  const deleteRole = useCallback(
+    (id: string) =>
+      run(async () => {
+        setState((prev) => ({
+          ...prev,
+          roles: prev.roles.filter((r) => r.id !== id || r.system),
+        }));
+        await deleteRoleApi(id);
+      }),
+    [run]
+  );
+
+  const setRolePermissions = useCallback(
+    (roleId: string, permissions: RoleMenuPermission[]) =>
+      run(async () => {
+        setState((prev) => ({
+          ...prev,
+          roles: prev.roles.map((r) =>
+            r.id !== roleId || r.system
+              ? r
+              : {
+                  ...r,
+                  permissions: sanitizePermissions(permissions, prev.menus),
+                }
+          ),
+        }));
+        const updated = await setRolePermissionsApi(roleId, permissions);
+        setState((prev) => ({
+          ...prev,
+          roles: prev.roles.map((r) => (r.id !== roleId ? r : updated)),
+        }));
+      }),
+    [run]
   );
 
   const value = useMemo<RbacContextValue>(
     () => ({
       ...state,
       loading,
+      error,
+      retry,
       saveMenu,
       moveMenu,
       setMenuActive,
@@ -228,6 +314,8 @@ export function RbacProvider({ children }: { children: ReactNode }) {
     [
       state,
       loading,
+      error,
+      retry,
       saveMenu,
       moveMenu,
       setMenuActive,
@@ -248,7 +336,3 @@ export function useRbac(): RbacContextValue {
   if (!ctx) throw new Error('useRbac must be used inside <RbacProvider>');
   return ctx;
 }
-
-// kept so unused-import linting stays quiet if you trim features
-export type { PermissionAction };
-export { byOrder };
