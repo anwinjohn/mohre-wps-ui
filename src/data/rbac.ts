@@ -33,13 +33,37 @@ const m = (
   ...extra,
 } as MenuItem);
 
+/* Sidebar section per top-level menu. Children inherit their parent's group
+   at runtime; the group is only authored here on the parent. */
+const GROUP_OF: Record<string, string> = {
+  dashboard: 'services',
+  employees: 'operations',
+  wps: 'services',
+  remit: 'treasury',
+  mohre: 'services',
+  reports: 'insights',
+  notifications: 'account',
+  settings: 'account',
+  help: 'account',
+};
+const withGroup = (id: string) => ({
+  key: id,
+  group: GROUP_OF[id] ?? 'account',
+  title: '',
+  subtitle: '',
+  element: '',
+  isDashboard: id === 'dashboard',
+});
+
 export const MOCK_MENUS: MenuItem[] = [
   m('dashboard', null, 'Dashboard', '/dashboard', 'dashboard', 0, VIEW, {
     description: 'Overview of compliance and payroll.',
+    ...withGroup('dashboard'),
   }),
 
   m('employees', null, 'Employees', '/employees', 'users', 1, VIEW, {
     description: 'Workforce records.',
+    ...withGroup('employees'),
   }),
   m(
     'emp-list',
@@ -60,7 +84,9 @@ export const MOCK_MENUS: MenuItem[] = [
     ['view', 'create', 'edit', 'submit', 'approve', 'reject']
   ),
 
-  m('wps', null, 'WPS Services', '/wps', 'shield', 2),
+  m('wps', null, 'WPS Services', '/wps', 'shield', 2, VIEW, {
+    ...withGroup('wps'),
+  }),
   m('wps-status', 'wps', 'WPS Status Check', '/wps/status', 'shield', 0, [
     'view',
     'download',
@@ -81,7 +107,9 @@ export const MOCK_MENUS: MenuItem[] = [
     'release',
   ]),
 
-  m('remit', null, 'Remittances', '/remittances', 'landmark', 3),
+  m('remit', null, 'Remittances', '/remittances', 'landmark', 3, VIEW, {
+    ...withGroup('remit'),
+  }),
   m(
     'remit-transfers',
     'remit',
@@ -121,7 +149,9 @@ export const MOCK_MENUS: MenuItem[] = [
     ]
   ),
 
-  m('mohre', null, 'MOHRE Services', '/mohre', 'landmark', 4),
+  m('mohre', null, 'MOHRE Services', '/mohre', 'landmark', 4, VIEW, {
+    ...withGroup('mohre'),
+  }),
   m(
     'mohre-wage',
     'mohre',
@@ -141,7 +171,9 @@ export const MOCK_MENUS: MenuItem[] = [
     ['view', 'download', 'export']
   ),
 
-  m('reports', null, 'Reports & Analytics', '/reports', 'chart', 5),
+  m('reports', null, 'Reports & Analytics', '/reports', 'chart', 5, VIEW, {
+    ...withGroup('reports'),
+  }),
   m(
     'rep-comp',
     'reports',
@@ -157,9 +189,13 @@ export const MOCK_MENUS: MenuItem[] = [
     'export',
   ]),
 
-  m('notifications', null, 'Notifications', '/notifications', 'bell', 6),
+  m('notifications', null, 'Notifications', '/notifications', 'bell', 6, VIEW, {
+    ...withGroup('notifications'),
+  }),
 
-  m('settings', null, 'Settings', '/settings', 'settings', 7),
+  m('settings', null, 'Settings', '/settings', 'settings', 7, VIEW, {
+    ...withGroup('settings'),
+  }),
   m(
     'set-org',
     'settings',
@@ -189,7 +225,9 @@ export const MOCK_MENUS: MenuItem[] = [
     { superAdminOnly: true }
   ),
 
-  m('help', null, 'Help & Support', '/help', 'help', 8),
+  m('help', null, 'Help & Support', '/help', 'help', 8, VIEW, {
+    ...withGroup('help'),
+  }),
 ];
 
 const g = (

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { NavLink } from 'react-router-dom';
 import { ChevronDown, Laptop, X } from 'lucide-react';
 import { MENU_ICONS } from '../../rbac/menuIcons';
@@ -44,10 +44,163 @@ function BrandBlock({ onClose }: { onClose: () => void }) {
   );
 }
 
+interface MenuGroup {
+  group: string;
+  items: AccessMenuNode[];
+}
+
 /**
- * Sidebar bound to the role's dynamic menu tree from the access API.
- * Items render in their API order, clustered by group. Sub-menus stay
- * collapsed by default and open when a child becomes the active route.
+ * Clusters the visible top-level menus into consecutive groups, exactly as
+ * the API ordered them. A parent whose children are all view-denied renders
+ * as a plain leaf; parents keep their sort order within the group.
+ */
+function buildGroups(menus: AccessMenuNode[]): MenuGroup[] {
+  const groups: MenuGroup[] = [];
+  for (const m of menus) {
+    const last = groups[groups.length - 1];
+    if (last && last.group === m.group) last.items.push(m);
+    else groups.push({ group: m.group, items: [m] });
+  }
+  return groups;
+}
+
+interface SidebarNavItemRowProps {
+  item: AccessMenuNode;
+  active: string;
+  onSelect: (id: string) => void;
+  onClose: () => void;
+  unreadCount: number;
+}
+
+function NavItemRow({
+  item,
+  active,
+  onSelect,
+  onClose,
+  unreadCount,
+}: SidebarNavItemRowProps) {
+  const Icon = MENU_ICONS[item.icon] ?? MENU_ICONS.dashboard;
+  const visibleChildren = item.children.filter((c) => c.permissions.view === true);
+  const hasKids = visibleChildren.length > 0;
+  const childActive =
+    hasKids && visibleChildren.some((c) => c.path === active || c.id === active);
+  const [open, setOpen] = useState(false);
+  const expanded = hasKids && (open || childActive);
+
+  // Auto-open a parent when navigation (e.g. deep link) lands on one of
+  // its children; never force-collapse what the user opened by hand.
+  useEffect(() => {
+    if (childActive) setOpen(true);
+  }, [childActive]);
+
+  const badge =
+    item.id === 'notifications' && unreadCount > 0 ? unreadCount : null;
+
+  if (!hasKids) {
+    return (
+      <li>
+        <NavLink
+          to={item.path}
+          end
+          className={({ isActive }) =>
+            `d-nav${isActive || active === item.id ? ' active' : ''}`
+          }
+          aria-current={active === item.id ? 'page' : undefined}
+          onClick={() => {
+            onSelect(item.id);
+            onClose();
+          }}
+        >
+          <Icon aria-hidden="true" />
+          <span>{item.label}</span>
+          {badge !== null && (
+            <b className="d-badge" aria-label={`${badge} unread`}>
+              {badge}
+            </b>
+          )}
+        </NavLink>
+      </li>
+    );
+  }
+
+  return (
+    <li>
+      <div style={{ display: 'flex', alignItems: 'center' }}>
+        <NavLink
+          to={item.path}
+          end
+          className={({ isActive }) =>
+            `d-nav${isActive || active === item.id ? ' active' : ''}`
+          }
+          aria-current={active === item.id ? 'page' : undefined}
+          onClick={() => {
+            onSelect(item.id);
+            onClose();
+          }}
+        >
+          <Icon aria-hidden="true" />
+          <span>{item.label}</span>
+        </NavLink>
+        <button
+          type="button"
+          className="d-nav"
+          aria-expanded={expanded}
+          aria-label={`${expanded ? 'Collapse' : 'Expand'} ${item.label} sub-menu`}
+          onClick={() => setOpen((o) => !o)}
+          style={{
+            width: 38,
+            paddingLeft: 0,
+            paddingRight: 0,
+            justifyContent: 'center',
+          }}
+        >
+          <ChevronDown
+            aria-hidden="true"
+            style={{
+              transform: expanded ? 'rotate(0deg)' : 'rotate(-90deg)',
+              transition: 'transform 0.15s',
+            }}
+          />
+        </button>
+      </div>
+      {expanded && (
+        <ul>
+          {visibleChildren.map((child) => {
+            const ChildIcon = MENU_ICONS[child.icon] ?? MENU_ICONS.dashboard;
+            return (
+              <li key={child.id}>
+                <NavLink
+                  to={child.path}
+                  end
+                  className={({ isActive }) =>
+                    `d-nav${isActive || active === child.id ? ' active' : ''}`
+                  }
+                  aria-current={active === child.id ? 'page' : undefined}
+                  onClick={() => {
+                    onSelect(child.id);
+                    onClose();
+                  }}
+                  style={{ paddingLeft: 38, fontSize: 13.5 }}
+                >
+                  <ChildIcon aria-hidden="true" />
+                  <span>{child.label}</span>
+                </NavLink>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </li>
+  );
+}
+
+/**
+ * Sidebar bound to the role's dynamic menu tree from the access API —
+ * works for both the org-scoped tree and the basic-user onboarding tree.
+ * Top-level items render in their API order, clustered by group with
+ * section headers; parents are collapsible and auto-open when one of
+ * their children is the active route. Permission-driven: only nodes the
+ * role can view are rendered, at every depth.
  */
 export function Sidebar({
   open,
@@ -66,26 +219,7 @@ export function Sidebar({
   const menus = access?.menus ?? [];
   // Strict visibility rule: hide any node whose role cannot view it.
   const visibleMenus = menus.filter((m) => m.permissions.view === true);
-  const [manualOpen, setManualOpen] = useState<Set<string>>(new Set());
-
-  const activeGroupId = visibleMenus.find(
-    (m) => m.path === active || m.children.some((c) => c.path === active)
-  )?.id;
-
-  const toggle = (id: string) =>
-    setManualOpen((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-
-  const groups: { group: string; items: AccessMenuNode[] }[] = [];
-  for (const m of visibleMenus) {
-    const last = groups[groups.length - 1];
-    if (last && last.group === m.group) last.items.push(m);
-    else groups.push({ group: m.group, items: [m] });
-  }
+  const groups = buildGroups(visibleMenus);
 
   if (accessLoading) {
     return (
@@ -164,7 +298,7 @@ export function Sidebar({
               }}
             >
               No menus are available for your role in{' '}
-              {selectedOrganization?.name ?? 'this organisation'}.
+              {selectedOrganization?.name ?? 'this workspace'}.
             </p>
           ) : (
             groups.map(({ group, items }) => (
@@ -184,103 +318,16 @@ export function Sidebar({
                   </p>
                 )}
                 <ul>
-                  {items.map((item) => {
-                    const Icon = MENU_ICONS[item.icon] ?? MENU_ICONS.dashboard;
-                    const hasKids = item.children.length > 0;
-                    const expanded =
-                      hasKids &&
-                      (manualOpen.has(item.id) || activeGroupId === item.id);
-                    return (
-                      <li key={item.id}>
-                        <div
-                          style={{ display: 'flex', alignItems: 'center' }}
-                        >
-                          <NavLink
-                            to={item.path}
-                            end
-                            className={({ isActive }) =>
-                              `d-nav${isActive || active === item.id ? ' active' : ''}`
-                            }
-                            aria-current={
-                              active === item.id ? 'page' : undefined
-                            }
-                            onClick={() => {
-                              onSelect(item.id);
-                              onClose();
-                            }}
-                          >
-                            <Icon aria-hidden="true" />
-                            <span>{item.label}</span>
-                            {item.id === 'notifications' && unreadCount > 0 ? (
-                              <b
-                                className="d-badge"
-                                aria-label={`${unreadCount} unread`}
-                              >
-                                {unreadCount}
-                              </b>
-                            ) : null}
-                          </NavLink>
-                          {hasKids && (
-                            <button
-                              type="button"
-                              className="d-nav"
-                              aria-expanded={expanded}
-                              aria-label={`${expanded ? 'Collapse' : 'Expand'} ${item.label} sub-menu`}
-                              onClick={() => toggle(item.id)}
-                              style={{
-                                width: 38,
-                                paddingLeft: 0,
-                                paddingRight: 0,
-                                justifyContent: 'center',
-                              }}
-                            >
-                              <ChevronDown
-                                aria-hidden="true"
-                                style={{
-                                  transform: expanded
-                                    ? 'rotate(0deg)'
-                                    : 'rotate(-90deg)',
-                                  transition: 'transform 0.15s',
-                                }}
-                              />
-                            </button>
-                          )}
-                        </div>
-                        {expanded && (
-                          <ul>
-                            {item.children
-                              .filter((c) => c.permissions.view === true)
-                              .map((child) => {
-                              const ChildIcon =
-                                MENU_ICONS[child.icon] ?? MENU_ICONS.dashboard;
-                              return (
-                                <li key={child.id}>
-                                  <NavLink
-                                    to={child.path}
-                                    end
-                                    className={({ isActive }) =>
-                                      `d-nav${isActive || active === child.id ? ' active' : ''}`
-                                    }
-                                    aria-current={
-                                      active === child.id ? 'page' : undefined
-                                    }
-                                    onClick={() => {
-                                      onSelect(child.id);
-                                      onClose();
-                                    }}
-                                    style={{ paddingLeft: 38, fontSize: 13.5 }}
-                                  >
-                                    <ChildIcon aria-hidden="true" />
-                                    <span>{child.label}</span>
-                                  </NavLink>
-                                </li>
-                              );
-                            })}
-                          </ul>
-                        )}
-                      </li>
-                    );
-                  })}
+                  {items.map((item) => (
+                    <NavItemRow
+                      key={item.id}
+                      item={item}
+                      active={active}
+                      onSelect={onSelect}
+                      onClose={onClose}
+                      unreadCount={unreadCount}
+                    />
+                  ))}
                 </ul>
               </div>
             ))

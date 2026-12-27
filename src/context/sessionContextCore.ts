@@ -18,6 +18,8 @@ export interface SessionContextValue {
   selectOrganization: (org: OrganizationSummary) => Promise<void>;
   switchOrganization: (org: OrganizationSummary) => Promise<string>;
   retryAccess: () => Promise<void>;
+  /** Loads the basic-user (organisation-free) menu for onboarding. */
+  loadBasicUserAccess: () => Promise<OrganizationAccess | null>;
   staySignedIn: () => void;
   signOut: () => Promise<void>;
 }

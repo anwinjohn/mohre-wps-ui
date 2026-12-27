@@ -1,22 +1,27 @@
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
+  ArrowRight,
   Building,
   Check,
-  ChevronRight,
   Loader2,
   LogOut,
   Search,
   AlertCircle,
   Lock,
   Plus,
+  ShieldCheck,
 } from 'lucide-react';
 import { useSession } from '../context/useSession';
 import BrandMark from '../components/auth/BrandMark';
 
 const SEARCH_THRESHOLD = 5;
-// TODO: confirm this matches the onboarding path in your route config.
-const ONBOARDING_ROUTE = '/dashboard/onboarding';
+
+/**
+ * Where a basic-user onboarding session lands. Kept in sync with the
+ * dashboard's onboarding banner route; adjust here if routing changes.
+ */
+const ONBOARDING_ROUTE = '/dashboard';
 
 /* Deterministic, accessible avatar tints so each org is recognisable at a glance. */
 const AVATAR_TINTS = [
@@ -54,10 +59,21 @@ function statusTone(status: string): string {
   }
 }
 
+const STATUS_COPY: Record<string, string> = {
+  PENDING: 'Awaiting approval — selection unlocks once approved',
+  SUSPENDED: 'Suspended — contact your administrator',
+};
+
 /**
  * Post-login gate: the user picks the organisation to work in before the
  * dashboard loads. Only status === 'ACTIVE' organisations are selectable;
  * non-ACTIVE memberships are shown with their status and stay disabled.
+ *
+ * Two exclusive paths lead out of this screen:
+ * - org card + Continue → POST /v1/user/access { basicUser: false, org } and
+ *   the organisation's RBAC menu.
+ * - "Onboard New Company" (only rendered when canOnboardCompany) → POST
+ *   /v1/user/access { basicUser: true } and the onboarding dashboard flow.
  */
 export function OrganisationPickerScreen() {
   const {
@@ -65,17 +81,20 @@ export function OrganisationPickerScreen() {
     organizations,
     selectedOrganization,
     selectOrganization,
+    loadBasicUserAccess,
     signOut,
   } = useSession();
   const navigate = useNavigate();
   const [query, setQuery] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [onboarding, setOnboarding] = useState(false);
   const [pendingId, setPendingId] = useState<string | null>(
     selectedOrganization?.id ?? null
   );
 
   const orgs = organizations ?? [];
+  const canOnboard = user?.canOnboardCompany === true;
 
   const pending = useMemo(
     () => orgs.find((o) => o.id === pendingId) ?? null,
@@ -103,12 +122,31 @@ export function OrganisationPickerScreen() {
     setSaving(true);
     setError(null);
     try {
+      // Loads the org-scoped RBAC tree; the effect on the selected org id
+      // re-fetches through the same dedupe key, so this is not duplicated.
       await selectOrganization(pending);
-      // Routing to the dashboard is handled by the route guard once the
-      // session carries a selected ACTIVE organisation.
+      navigate(ONBOARDING_ROUTE, { replace: true });
     } catch {
       setError('Could not save that organisation. Please try again.');
       setSaving(false);
+    }
+  }
+
+  async function startOnboarding() {
+    if (onboarding) return;
+    setOnboarding(true);
+    setError(null);
+    try {
+      const access = await loadBasicUserAccess();
+      if (!access) {
+        setError('Could not load the onboarding menu. Please try again.');
+        setOnboarding(false);
+        return;
+      }
+      navigate(ONBOARDING_ROUTE, { replace: true });
+    } catch {
+      setError('Could not start onboarding. Please try again.');
+      setOnboarding(false);
     }
   }
 
@@ -119,7 +157,7 @@ export function OrganisationPickerScreen() {
   return (
     <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900">
       <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex min-h-16 max-w-5xl items-center justify-between gap-3 px-4 py-3 sm:px-8">
+        <div className="mx-auto flex min-h-16 max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-8">
           <div className="header-spaced brand">
             <BrandMark />
             <div>
@@ -151,18 +189,41 @@ export function OrganisationPickerScreen() {
       </header>
 
       <main className="flex flex-1 items-start justify-center px-4 py-10 sm:items-center sm:py-14">
-        <div className="w-full max-w-5xl animate-slide-up">
-          <div className="mb-8">
-            <p className="text-xs font-semibold uppercase tracking-wider text-sky-700">
-              Step 2 of 2 · Workspace
-            </p>
-            <h1 className="mt-2 font-display text-3xl font-bold tracking-tight">
-              Choose your workspace
-            </h1>
-            <p className="mt-2 max-w-xl text-[15px] leading-relaxed text-slate-600">
-              Your permissions, payroll and MoHRE services, and data are scoped
-              to the organisation you pick. You can switch any time.
-            </p>
+        <div className="w-full max-w-6xl animate-slide-up">
+          {/* Step header with the onboarding CTA promoted out of the card list */}
+          <div className="mb-8 flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wider text-sky-700">
+                Step 2 of 2 · Workspace
+              </p>
+              <h1 className="mt-2 font-display text-3xl font-bold tracking-tight">
+                Choose your workspace
+              </h1>
+              <p className="mt-2 max-w-xl text-[15px] leading-relaxed text-slate-600">
+                Your permissions, payroll and MoHRE services, and data are scoped
+                to the organisation you pick. You can switch any time.
+              </p>
+            </div>
+
+            {canOnboard && (
+              <button
+                type="button"
+                disabled={onboarding || saving}
+                onClick={() => void startOnboarding()}
+                className="group inline-flex h-11 flex-shrink-0 items-center gap-2 whitespace-nowrap rounded-lg bg-sky-700 px-4 text-sm font-semibold text-white shadow-sm outline-none transition hover:bg-sky-800 focus-visible:ring-4 focus-visible:ring-sky-500/30 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                {onboarding ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" /> Preparing…
+                  </>
+                ) : (
+                  <>
+                    <Plus className="h-4 w-4" /> Onboard New Company
+                    <ArrowRight className="h-4 w-4 transition group-hover:translate-x-0.5" />
+                  </>
+                )}
+              </button>
+            )}
           </div>
 
           <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-lg shadow-slate-900/5">
@@ -200,7 +261,9 @@ export function OrganisationPickerScreen() {
                     No organisation linked yet
                   </p>
                   <p className="mt-1 text-sm text-slate-500">
-                    Submit an organisation onboarding request to get started.
+                    {canOnboard
+                      ? 'Use “Onboard New Company” above to get started.'
+                      : 'Submit an organisation onboarding request to get started.'}
                   </p>
                 </div>
               ) : filtered.length === 0 ? (
@@ -214,15 +277,16 @@ export function OrganisationPickerScreen() {
                 </div>
               ) : (
                 <ul
-                  className={`grid grid-cols-1 gap-3 sm:grid-cols-2 ${
+                  className={`grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 ${
                     showSearch(orgs.length)
-                      ? '-m-1 max-h-[420px] overflow-y-auto p-1'
+                      ? '-m-1 max-h-[460px] overflow-y-auto p-1'
                       : ''
                   }`}
                 >
                   {filtered.map((org) => {
                     const active = pending?.id === org.id;
                     const selectable = org.status === 'ACTIVE';
+                    const note = STATUS_COPY[org.status];
                     return (
                       <li key={org.id}>
                         <button
@@ -230,7 +294,8 @@ export function OrganisationPickerScreen() {
                           onClick={() => selectable && setPendingId(org.id)}
                           disabled={!selectable}
                           aria-pressed={active}
-                          className={`group flex h-full w-full flex-col rounded-xl border p-4 text-left outline-none transition focus-visible:ring-4 focus-visible:ring-sky-500/30 ${
+                          aria-describedby={note ? `org-note-${org.id}` : undefined}
+                          className={`group flex h-full w-full flex-col rounded-xl border p-5 text-left outline-none transition focus-visible:ring-4 focus-visible:ring-sky-500/30 ${
                             active
                               ? 'border-sky-600 bg-sky-50/60 shadow-md ring-1 ring-sky-600'
                               : selectable
@@ -240,7 +305,7 @@ export function OrganisationPickerScreen() {
                         >
                           <span className="flex w-full items-start justify-between gap-3">
                             <span
-                              className={`flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-xl bg-gradient-to-br ${tintFor(org.id)} text-sm font-bold text-white ${selectable ? '' : 'grayscale opacity-60'}`}
+                              className={`flex h-14 w-14 flex-shrink-0 items-center justify-center rounded-xl bg-gradient-to-br ${tintFor(org.id)} text-base font-bold text-white shadow-sm ${selectable ? '' : 'grayscale opacity-60'}`}
                             >
                               {initials(org.name)}
                             </span>
@@ -249,7 +314,7 @@ export function OrganisationPickerScreen() {
                                 <Check className="h-3.5 w-3.5 text-white" />
                               </span>
                             ) : selectable ? (
-                              <ChevronRight className="h-5 w-5 text-slate-400 transition group-hover:translate-x-0.5 group-hover:text-slate-900" />
+                              <ArrowRight className="h-5 w-5 text-slate-400 transition group-hover:translate-x-0.5 group-hover:text-slate-900" />
                             ) : (
                               <Lock
                                 className="h-4 w-4 text-slate-400"
@@ -258,7 +323,7 @@ export function OrganisationPickerScreen() {
                             )}
                           </span>
 
-                          <span className="mt-4 line-clamp-2 break-words text-base font-semibold leading-snug">
+                          <span className="mt-5 line-clamp-2 break-words text-[15px] font-semibold leading-snug">
                             {org.name}
                           </span>
                           <span className="mt-1 break-all font-mono text-xs text-slate-500">
@@ -272,39 +337,25 @@ export function OrganisationPickerScreen() {
                               {org.status}
                             </span>
                             {org.isDefault && (
-                              <span className="rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[10.5px] font-semibold uppercase tracking-wide text-slate-600">
-                                Default
+                              <span className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[10.5px] font-semibold uppercase tracking-wide text-slate-600">
+                                <ShieldCheck className="h-3 w-3" /> Default
                               </span>
                             )}
                           </span>
+
+                          {note && (
+                            <span
+                              id={`org-note-${org.id}`}
+                              className="mt-2 block text-[11.5px] leading-snug text-slate-500"
+                            >
+                              {note}
+                            </span>
+                          )}
                         </button>
                       </li>
                     );
                   })}
                 </ul>
-              )}
-
-              {user?.canOnboardCompany && (
-                <button
-                  type="button"
-                  disabled={saving}
-                  onClick={() => navigate(ONBOARDING_ROUTE)}
-                  className="group mt-4 flex w-full items-center gap-4 rounded-xl border border-dashed border-slate-400 p-4 text-left outline-none transition hover:border-slate-900 hover:bg-slate-50 focus-visible:ring-4 focus-visible:ring-sky-500/30 disabled:cursor-not-allowed disabled:opacity-40"
-                >
-                  <span className="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-xl bg-slate-900 text-white">
-                    <Plus className="h-5 w-5" />
-                  </span>
-
-                  <span className="flex-1">
-                    <span className="block text-base font-semibold">
-                      Onboard New Company
-                    </span>
-                    <span className="block text-sm text-slate-500">
-                      Submit an organisation onboarding request
-                    </span>
-                  </span>
-                  <ChevronRight className="h-5 w-5 flex-shrink-0 text-slate-400 transition group-hover:translate-x-0.5 group-hover:text-slate-900" />
-                </button>
               )}
 
               {hasDefaultActive && (
@@ -324,8 +375,10 @@ export function OrganisationPickerScreen() {
                       {pending.name}
                     </span>
                   </>
+                ) : canOnboard ? (
+                  'Select an organisation, or onboard a new company'
                 ) : (
-                  'No organisation selected'
+                  'Select an organisation to continue'
                 )}
               </p>
               <button
@@ -340,7 +393,7 @@ export function OrganisationPickerScreen() {
                   </>
                 ) : (
                   <>
-                    Continue to Dashboard <ChevronRight className="h-4 w-4" />
+                    Continue to Dashboard <ArrowRight className="h-4 w-4" />
                   </>
                 )}
               </button>

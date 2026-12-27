@@ -32,16 +32,31 @@ export async function getUserOrganizations(
 }
 
 /**
- * GET /v1/user/access — role-group metadata plus the hierarchical menu
- * tree the user's role is allowed to see in this organisation.
+ * POST /v1/user/access — resolves the role-group metadata plus the
+ * hierarchical menu tree for the requester. Two shapes share one contract:
+ *
+ * - org-scoped:  { userId, basicUser: false, organisationId } → the role
+ *   granted in that organisation.
+ * - basic user:  { userId, basicUser: true }                  → the baseline
+ *   menu used by the company-onboarding flow (no organisation attached).
  */
 export async function getUserAccess(
   userId: string,
   organizationId: string
 ): Promise<OrganizationAccess> {
-  const response = await apiClient.get<unknown>('/v1/user/access', {
-    query: { userId, organizationId },
-  });
+  return requestUserAccess({ userId, basicUser: false, organisationId: organizationId });
+}
+
+export async function getBasicUserAccess(userId: string): Promise<OrganizationAccess> {
+  return requestUserAccess({ userId, basicUser: true });
+}
+
+async function requestUserAccess(payload: {
+  userId: string;
+  basicUser: boolean;
+  organisationId?: string;
+}): Promise<OrganizationAccess> {
+  const response = await apiClient.post<unknown>('/v1/user/access', payload);
   const body = assertObject(response.data, 'Access');
   const role = assertObject(body.role, 'Access role');
   if (

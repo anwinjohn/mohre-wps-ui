@@ -13,7 +13,7 @@ import {
   setAuthFailureHandler,
   silentTokenRefresh,
 } from '../services/apiClient';
-import { getUserAccess } from '../services/accessApi';
+import { getBasicUserAccess, getUserAccess } from '../services/accessApi';
 import { loader } from '../services/loader/loaderService';
 import { permissionGuard } from '../services/permissionGuard';
 import {
@@ -241,6 +241,42 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     if (userId && organizationId) await fetchAccess(userId, organizationId);
   }, [userId, organizationId, fetchAccess]);
 
+  /**
+   * Loads the basic-user (organisation-free) menu for the onboarding flow.
+   * Fills the same `access` slot the org-scoped tree uses, so the sidebar,
+   * route table and permission guard all work off the basic menu afterwards.
+   */
+  const loadBasicUserAccess = useCallback(async (): Promise<OrganizationAccess | null> => {
+    if (!userId) throw new Error('No signed-in user');
+    const seq = ++accessSeq.current;
+    setAccessLoading(true);
+    permissionGuard.setHydrating(true);
+    setAccessError(null);
+    try {
+      const next = await loader.track(getBasicUserAccess(userId), {
+        message: 'Setting up your workspace',
+        description: 'Loading your role, permissions and menus…',
+      });
+      if (seq !== accessSeq.current) return null;
+      setAccess(next);
+      permissionGuard.setAccess(next);
+      return next;
+    } catch (error) {
+      if (seq !== accessSeq.current) return null;
+      setAccess(null);
+      permissionGuard.setAccess(null);
+      permissionGuard.setHydrating(false);
+      setAccessError(
+        error instanceof Error
+          ? error.message
+          : 'Could not load your role and menus.'
+      );
+      return null;
+    } finally {
+      if (seq === accessSeq.current) setAccessLoading(false);
+    }
+  }, [userId]);
+
   const signOut = useCallback(async (reason?: string) => {
     stopSessionActivityTracking();
     await clearUserSession();
@@ -345,6 +381,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       selectOrganization,
       switchOrganization,
       retryAccess,
+      loadBasicUserAccess,
       staySignedIn,
       signOut,
     }),
@@ -359,6 +396,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       selectOrganization,
       switchOrganization,
       retryAccess,
+      loadBasicUserAccess,
       staySignedIn,
       signOut,
     ]
