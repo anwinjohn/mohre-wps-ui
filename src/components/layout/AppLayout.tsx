@@ -33,6 +33,11 @@ export interface AppLayoutProps {
   children: ReactNode;
 }
 
+/** True when `path` equals `activeNav` or `activeNav` descends from it. */
+function keyPrefix(path: string, activeNav: string): boolean {
+  return activeNav === path || activeNav.startsWith(`${path}/`);
+}
+
 export function AppLayout({
   routes,
   onSwitchOrganization,
@@ -56,9 +61,14 @@ export function AppLayout({
   }, []);
 
   const hasHero = Boolean(heroImage);
-  const route = routes.find((r) => r.path === activeNav);
-  const pageTitle = route?.label;
-  const pageSubTitle = route?.subtitle;
+  // The flattened route table already includes every child from the access
+  // tree, so a nested sub-route matches its own menu entry; longer paths win
+  // so a parent and its child on the same pathname prefix resolve correctly.
+  const matches = routes.filter((r) => keyPrefix(r.path, activeNav));
+  const best =
+    matches.sort((a, b) => b.path.length - a.path.length)[0] ?? null;
+  const pageTitle = best?.label;
+  const pageSubTitle = best?.subtitle;
   return (
     <div className="dash">
       <Sidebar
@@ -89,7 +99,7 @@ export function AppLayout({
             {!hasHero && pageTitle ? (
               <div className="d-page-title">
                 <h1 className="a-title">{pageTitle}</h1>
-                <span>{pageSubTitle}</span>
+                {pageSubTitle ? <span>{pageSubTitle}</span> : null}
               </div>
             ) : null}
             <HeaderActions

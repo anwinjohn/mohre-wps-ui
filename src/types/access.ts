@@ -27,7 +27,6 @@ export interface AccessMenuNode {
 }
 
 export interface AccessRole {
-  id: string;
   name: string;
   code: string;
 }

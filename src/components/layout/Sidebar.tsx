@@ -15,16 +15,58 @@ export interface SidebarProps {
   unreadCount: number;
 }
 
+/** Canonical section order; unknown groups keep API order after these. */
+const GROUP_ORDER: string[] = [
+  'dashboard',
+  'services',
+  'payroll',
+  'wps',
+  'mohre',
+  'treasury',
+  'insights',
+  'admin',
+];
+
 const GROUP_LABELS: Record<string, string> = {
+  dashboard: 'Overview',
   services: 'Services',
-  dashboard: 'Dashboard',
   payroll: 'Payroll',
+  wps: 'WPS',
   mohre: 'MoHRE Service',
-  admin: 'Admin',
+  treasury: 'Treasury',
+  insights: 'Insights',
+  admin: 'Administration',
+  account: 'Account',
 };
 
 function groupLabel(group: string): string {
-  return GROUP_LABELS[group] ?? group.charAt(0).toUpperCase() + group.slice(1);
+  return (
+    GROUP_LABELS[group] ?? group.charAt(0).toUpperCase() + group.slice(1)
+  );
+}
+
+interface MenuGroup {
+  group: string;
+  items: AccessMenuNode[];
+}
+
+/**
+ * Clusters the visible top-level menus by their group key. Sections render
+ * in the canonical order above, then any custom groups in first-seen API
+ * order; items keep their API order inside each section.
+ */
+function buildGroups(menus: AccessMenuNode[]): MenuGroup[] {
+  const byGroup = new Map<string, AccessMenuNode[]>();
+  for (const m of menus) {
+    const list = byGroup.get(m.group) ?? [];
+    list.push(m);
+    byGroup.set(m.group, list);
+  }
+  const ordered: string[] = [
+    ...GROUP_ORDER.filter((g) => byGroup.has(g)),
+    ...[...byGroup.keys()].filter((g) => !GROUP_ORDER.includes(g)),
+  ];
+  return ordered.map((group) => ({ group, items: byGroup.get(group)! }));
 }
 
 function BrandBlock({ onClose }: { onClose: () => void }) {
@@ -44,49 +86,33 @@ function BrandBlock({ onClose }: { onClose: () => void }) {
   );
 }
 
-interface MenuGroup {
-  group: string;
-  items: AccessMenuNode[];
-}
-
-/**
- * Clusters the visible top-level menus into consecutive groups, exactly as
- * the API ordered them. A parent whose children are all view-denied renders
- * as a plain leaf; parents keep their sort order within the group.
- */
-function buildGroups(menus: AccessMenuNode[]): MenuGroup[] {
-  const groups: MenuGroup[] = [];
-  for (const m of menus) {
-    const last = groups[groups.length - 1];
-    if (last && last.group === m.group) last.items.push(m);
-    else groups.push({ group: m.group, items: [m] });
-  }
-  return groups;
-}
-
-interface SidebarNavItemRowProps {
+interface NavRowProps {
   item: AccessMenuNode;
   active: string;
   onSelect: (id: string) => void;
   onClose: () => void;
   unreadCount: number;
+  /** Rendered inside a parent's expandable panel. */
+  nested?: boolean;
 }
 
-function NavItemRow({
+function NavRow({
   item,
   active,
   onSelect,
   onClose,
   unreadCount,
-}: SidebarNavItemRowProps) {
+  nested = false,
+}: NavRowProps) {
   const Icon = MENU_ICONS[item.icon] ?? MENU_ICONS.dashboard;
+  // Strict visibility rule: a child the role cannot view is never rendered,
+  // and a parent whose children are all denied renders as a plain leaf.
   const visibleChildren = item.children.filter(
     (c) => c.permissions.view === true
   );
-  const hasKids = visibleChildren.length > 0;
+  const hasKids = !nested && visibleChildren.length > 0;
   const childActive =
-    hasKids &&
-    visibleChildren.some((c) => c.path === active || c.id === active);
+    hasKids && visibleChildren.some((c) => c.path === active || c.id === active);
   const [open, setOpen] = useState(false);
   const expanded = hasKids && (open || childActive);
 
@@ -99,20 +125,24 @@ function NavItemRow({
   const badge =
     item.id === 'notifications' && unreadCount > 0 ? unreadCount : null;
 
+  const rowClass = ({ isActive }: { isActive: boolean }) =>
+    `d-nav${nested ? ' d-nav--nested' : ''}${
+      isActive || active === item.id ? ' active' : ''
+    }`;
+  const handleClick = () => {
+    onSelect(item.id);
+    onClose();
+  };
+
   if (!hasKids) {
     return (
       <li>
         <NavLink
           to={item.path}
           end
-          className={({ isActive }) =>
-            `d-nav${isActive || active === item.id ? ' active' : ''}`
-          }
+          className={rowClass}
           aria-current={active === item.id ? 'page' : undefined}
-          onClick={() => {
-            onSelect(item.id);
-            onClose();
-          }}
+          onClick={handleClick}
         >
           <Icon aria-hidden="true" />
           <span>{item.label}</span>
@@ -127,82 +157,87 @@ function NavItemRow({
   }
 
   return (
-    <li>
-      <div style={{ display: 'flex', alignItems: 'center' }}>
+    <li className="d-nav-branch">
+      <div className="d-nav-branch-row">
         <NavLink
           to={item.path}
           end
-          className={({ isActive }) =>
-            `d-nav${isActive || active === item.id ? ' active' : ''}`
-          }
+          className={rowClass}
           aria-current={active === item.id ? 'page' : undefined}
-          onClick={() => {
-            onSelect(item.id);
-            onClose();
-          }}
+          onClick={handleClick}
         >
           <Icon aria-hidden="true" />
           <span>{item.label}</span>
         </NavLink>
         <button
           type="button"
-          className="d-nav"
+          className={`d-nav d-nav-chev${expanded ? ' is-open' : ''}`}
           aria-expanded={expanded}
           aria-label={`${expanded ? 'Collapse' : 'Expand'} ${item.label} sub-menu`}
           onClick={() => setOpen((o) => !o)}
-          style={{
-            width: 38,
-            paddingLeft: 0,
-            paddingRight: 0,
-            justifyContent: 'center',
-          }}
         >
-          <ChevronDown
-            aria-hidden="true"
-            style={{
-              transform: expanded ? 'rotate(0deg)' : 'rotate(-90deg)',
-              transition: 'transform 0.15s',
-            }}
-          />
+          <ChevronDown aria-hidden="true" />
         </button>
       </div>
-      {expanded && (
+      <div className={`d-subnav${expanded ? ' open' : ''}`} aria-hidden={!expanded}>
         <ul>
-          {visibleChildren.map((child) => {
-            const ChildIcon = MENU_ICONS[child.icon] ?? MENU_ICONS.dashboard;
-            return (
-              <li key={child.id}>
-                <NavLink
-                  to={child.path}
-                  end
-                  className={({ isActive }) =>
-                    `d-nav${isActive || active === child.id ? ' active' : ''}`
-                  }
-                  aria-current={active === child.id ? 'page' : undefined}
-                  onClick={() => {
-                    onSelect(child.id);
-                    onClose();
-                  }}
-                  style={{ paddingLeft: 38, fontSize: 13.5 }}
-                >
-                  <ChildIcon aria-hidden="true" />
-                  <span>{child.label}</span>
-                </NavLink>
-              </li>
-            );
-          })}
+          {visibleChildren.map((child) => (
+            <NavRow
+              key={child.id}
+              item={child}
+              active={active}
+              onSelect={onSelect}
+              onClose={onClose}
+              unreadCount={unreadCount}
+              nested
+            />
+          ))}
         </ul>
-      )}
+      </div>
     </li>
+  );
+}
+
+interface GroupSectionProps extends MenuGroup {
+  active: string;
+  onSelect: (id: string) => void;
+  onClose: () => void;
+  unreadCount: number;
+}
+
+function GroupSection({
+  group,
+  items,
+  active,
+  onSelect,
+  onClose,
+  unreadCount,
+}: GroupSectionProps) {
+  return (
+    <section className="d-nav-group" aria-label={groupLabel(group)}>
+      <p className="d-group-label">{groupLabel(group)}</p>
+      <ul>
+        {items.map((item) => (
+          <NavRow
+            key={item.id}
+            item={item}
+            active={active}
+            onSelect={onSelect}
+            onClose={onClose}
+            unreadCount={unreadCount}
+          />
+        ))}
+      </ul>
+    </section>
   );
 }
 
 /**
  * Sidebar bound to the role's dynamic menu tree from the access API —
  * works for both the org-scoped tree and the basic-user onboarding tree.
- * Top-level items render in their API order, clustered by group with
- * section headers; parents are collapsible and auto-open when one of
- * their children is the active route. Permission-driven: only nodes the
+ * Sections are ordered canonically by group with uppercase micro-headers;
+ * parents are collapsible with an indentation guide and auto-open when one
+ * of their children is the active route. Permission-driven: only nodes the
  * role can view are rendered, at every depth.
  */
 export function Sidebar({
@@ -220,7 +255,6 @@ export function Sidebar({
     selectedOrganization,
   } = useSession();
   const menus = access?.menus ?? [];
-  // Strict visibility rule: hide any node whose role cannot view it.
   const visibleMenus = menus.filter((m) => m.permissions.view === true);
   const groups = buildGroups(visibleMenus);
 
@@ -305,70 +339,40 @@ export function Sidebar({
             </p>
           ) : (
             groups.map(({ group, items }) => (
-              <div key={group}>
-                {groups.length > 1 && (
-                  <p
-                    style={{
-                      padding: '14px 10px 6px',
-                      fontSize: 11,
-                      letterSpacing: '0.08em',
-                      textTransform: 'uppercase',
-                      color: 'rgba(255,255,255,0.55)',
-                      fontWeight: 600,
-                    }}
-                  >
-                    {groupLabel(group)}
-                  </p>
-                )}
-                <ul>
-                  {items.map((item) => (
-                    <NavItemRow
-                      key={item.id}
-                      item={item}
-                      active={active}
-                      onSelect={onSelect}
-                      onClose={onClose}
-                      unreadCount={unreadCount}
-                    />
-                  ))}
-                </ul>
-              </div>
+              <GroupSection
+                key={group}
+                group={group}
+                items={items}
+                active={active}
+                onSelect={onSelect}
+                onClose={onClose}
+                unreadCount={unreadCount}
+              />
             ))
           )}
-          <div>
-            {groups.length > 0 && (
-              <p
-                style={{
-                  padding: '14px 10px 6px',
-                  fontSize: 11,
-                  letterSpacing: '0.08em',
-                  textTransform: 'uppercase',
-                  color: 'rgba(255,255,255,0.55)',
-                  fontWeight: 600,
-                }}
-              >
-                Account
-              </p>
-            )}
-            <ul>
-              <li>
-                <NavLink
-                  to="/settings/trusted-devices"
-                  end
-                  className={({ isActive }) =>
-                    `d-nav${isActive ? ' active' : ''}`
-                  }
-                  onClick={() => {
-                    onSelect('trusted-devices');
-                    onClose();
-                  }}
-                >
-                  <Laptop aria-hidden="true" />
-                  <span>Trusted Devices</span>
-                </NavLink>
-              </li>
-            </ul>
-          </div>
+          {groups.length > 0 && (
+            <section className="d-nav-group" aria-label="Account">
+              <p className="d-group-label">Account</p>
+              <ul>
+                <li>
+                  <NavLink
+                    to="/settings/trusted-devices"
+                    end
+                    className={({ isActive }) =>
+                      `d-nav${isActive ? ' active' : ''}`
+                    }
+                    onClick={() => {
+                      onSelect('trusted-devices');
+                      onClose();
+                    }}
+                  >
+                    <Laptop aria-hidden="true" />
+                    <span>Trusted Devices</span>
+                  </NavLink>
+                </li>
+              </ul>
+            </section>
+          )}
         </div>
       </nav>
     </>

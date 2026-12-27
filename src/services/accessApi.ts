@@ -63,11 +63,9 @@ async function requestUserAccess(payload: {
   organisationId?: string;
 }): Promise<OrganizationAccess> {
   const response = await apiClient.post<unknown>('/v1/user/access', payload);
-  console.log(response.data);
   const body = assertObject(response.data, 'Access');
   const role = assertObject(body.role, 'Access role');
   if (
-    typeof role.id !== 'string' ||
     typeof role.name !== 'string' ||
     typeof role.code !== 'string' ||
     typeof body.landingPath !== 'string' ||

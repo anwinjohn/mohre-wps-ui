@@ -152,6 +152,81 @@
   display: grid;
   place-items: center;
 }
+
+/* ---- grouped navigation sections (FinTech redesign) ---- */
+.d-nav-group {
+  margin-top: 4px;
+}
+.d-nav-group + .d-nav-group {
+  margin-top: 10px;
+}
+.d-group-label {
+  padding: 12px 12px 6px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.42);
+  user-select: none;
+}
+.d-nav-branch-row {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+}
+.d-nav-chev {
+  width: 36px;
+  flex: none;
+  padding: 0 !important;
+  justify-content: center;
+  border-radius: 0 12px 12px 0;
+}
+.d-nav-chev svg {
+  width: 16px;
+  height: 16px;
+  transform: rotate(-90deg);
+  transition: transform 0.18s ease;
+}
+.d-nav-chev.is-open svg {
+  transform: rotate(0deg);
+}
+.d-subnav {
+  display: none;
+  padding-left: 22px;
+  position: relative;
+}
+.d-subnav::before {
+  content: '';
+  position: absolute;
+  left: 22px;
+  top: 2px;
+  bottom: 6px;
+  width: 1px;
+  background: rgba(255, 255, 255, 0.14);
+}
+.d-subnav.open {
+  display: block;
+}
+.d-subnav ul {
+  list-style: none;
+  margin: 2px 0 4px;
+  padding: 0;
+}
+.d-nav--nested {
+  padding: 9px 12px 9px 16px;
+  font-size: 13.5px;
+  gap: 10px;
+}
+.d-nav--nested::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  border-radius: 2px;
+  background: transparent;
+}
 .d-scrim {
   display: none;
 }

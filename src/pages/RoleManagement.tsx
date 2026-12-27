@@ -34,7 +34,7 @@ import {
   Switch,
   TriCheckbox,
 } from '../components/admin/AdminUI';
-import { useRbac } from '../context/RbacContext';
+import { useRbac, RbacProvider } from '../context/RbacContext';
 import { MENU_ICONS } from '../rbac/menuIcons';
 import {
   childrenOf,
@@ -1156,5 +1156,9 @@ function RoleManagementContent() {
 }
 
 export default function RoleManagement() {
-  return <RoleManagementContent />;
+  return (
+    <RbacProvider>
+      <RoleManagementContent />
+    </RbacProvider>
+  );
 }

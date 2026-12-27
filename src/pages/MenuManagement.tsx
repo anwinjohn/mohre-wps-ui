@@ -23,7 +23,7 @@ import {
   RowsSkeleton,
   Switch,
 } from '../components/admin/AdminUI';
-import { useRbac } from '../context/RbacContext';
+import { useRbac, RbacProvider } from '../context/RbacContext';
 import { MENU_ICONS } from '../rbac/menuIcons';
 import {
   ACTION_GROUPS,
@@ -1076,5 +1076,9 @@ function MenuManagementContent() {
 }
 
 export default function MenuManagement() {
-  return <MenuManagementContent />;
+  return (
+    <RbacProvider>
+      <MenuManagementContent />
+    </RbacProvider>
+  );
 }
