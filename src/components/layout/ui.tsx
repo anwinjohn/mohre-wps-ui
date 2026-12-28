@@ -137,6 +137,7 @@ export function Modal({
         aria-modal="true"
         aria-label={title}
         className={`relative w-full ${widths[size]} bg-white rounded-2xl shadow-xl border border-[var(--hair)] my-8 animate-slide-up`}
+        style={{ marginTop: 60 }}
       >
         <div className="flex items-center justify-between px-6 py-4 border-b border-[var(--hair)]">
           <h2 className="text-lg font-semibold font-display text-[var(--deep)]">

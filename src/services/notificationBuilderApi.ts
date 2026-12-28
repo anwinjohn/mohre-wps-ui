@@ -57,8 +57,8 @@ function normalizeRendered(raw: RawRenderedTemplate): RenderedNotificationTempla
       read('templateId', 'template_id', 'id') ?? '',
     channel:
       (read('channel') as TemplateChannel | undefined) ?? 'EMAIL',
-    subject: read('subject'),
-    htmlBody: read('htmlBody', 'body', 'Body'),
+    subject: read('subject') ?? '',
+    htmlBody: read('htmlBody', 'body', 'Body') ?? '',
     textBody: read('textBody', 'smsBody', 'text') ?? '',
   };
 }

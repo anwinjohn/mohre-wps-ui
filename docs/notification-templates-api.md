@@ -55,9 +55,11 @@ human-readable `message` and stable machine-readable `code`.
 
 The render request uses one generic envelope for both channels: the template
 ID (also echoed in the body), the channel, and the parameters. The response
-keeps the same envelope keys for both channels — for SMS, `subject` and
-`htmlBody` are absent (or `null`), so consumers must treat both fields as
-optional and render only `textBody`.
+keeps the exact same schema for both channels — `subject` and `htmlBody` are
+ALWAYS present, set to `""` (empty string) for SMS. Consumers never branch on
+field presence; they simply get empty values for the fields their channel
+does not use. This keeps backend handling static: one serializer, one model,
+no dynamic element names.
 
 ```http
 POST /notifications/templates/tmpl_01J.../render
@@ -104,16 +106,17 @@ Content-Type: application/json
 {
   "templateId": "tmpl_01J...",
   "channel": "SMS",
-  "subject": null,
-  "htmlBody": null,
+  "subject": "",
+  "htmlBody": "",
   "textBody": "Hello John Doe, your transfer WPS-2026-A8F92K for AED 1,250.00 is complete."
 }
 ```
 
-SMS responses may omit `subject`/`htmlBody` entirely or return them as `null`
-or `""`; all three are accepted. The frontend also tolerates a `body`/`Body`
-alias for the HTML body and `template_id` for the ID, so the backend can pick
-its natural naming without breaking the UI.
+`subject` and `htmlBody` are `""` (empty strings, not `null`, not omitted)
+for SMS. The frontend also tolerates `null`/omitted values and a
+`body`/`Body` alias for the HTML body plus `template_id` for the ID, so minor
+backend deviations do not break the UI, but the canonical contract is the
+empty-string form above.
 
 The backend should fetch the template by its ID
 require `status=active`, validate the parameter object against the template's
@@ -126,6 +129,15 @@ substitution. Subject and plain-text/SMS bodies use plain text interpolation.
 Do not evaluate template expressions, code, or arbitrary filters. The backend
 must validate or sanitize stored email markup on write as well as escape all
 render values.
+
+### Unified response schema (both channels)
+
+The response object has exactly five keys for EMAIL and SMS alike:
+`templateId`, `channel`, `subject`, `htmlBody`, `textBody`. For SMS the
+backend sets `subject` and `htmlBody` to `""`. For EMAIL all three content
+fields are filled. The same template schema applies on write: `subject` and
+`htmlBody` are always present in create/update payloads too, empty strings
+for SMS — never omitted, never `null`.
 
 ## Front-end and back-end wiring
 

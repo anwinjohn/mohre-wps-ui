@@ -14,10 +14,10 @@ export interface NotificationTemplate {
   channel: TemplateChannel;
   status: TemplateStatus;
   parameters: TemplateParameter[];
-  /** EMAIL only. Kept as plain text. */
-  subject?: string;
-  /** EMAIL only. Rich HTML body. */
-  htmlBody?: string;
+  /** EMAIL only. Always "" for SMS — the schema is identical for both channels. */
+  subject: string;
+  /** EMAIL only. Always "" for SMS. */
+  htmlBody: string;
   /** EMAIL fallback body and the SMS body. */
   textBody: string;
   createdAt: string;
@@ -29,10 +29,12 @@ export type TemplateInput = Omit<
   'id' | 'createdAt' | 'updatedAt'
 >;
 
+/** Unified render response: every field is always present; EMAIL-only fields
+ *  are empty strings for SMS, so consumers never branch on field presence. */
 export interface RenderedNotificationTemplate {
   templateId: string;
   channel: TemplateChannel;
-  subject?: string;
-  htmlBody?: string;
+  subject: string;
+  htmlBody: string;
   textBody: string;
 }

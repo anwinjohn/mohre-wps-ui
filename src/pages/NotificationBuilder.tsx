@@ -35,6 +35,7 @@ import {
   renderTemplate,
   smsSegmentInfo,
 } from '../services/notificationBuilderApi';
+import { renderWithMockBackend } from '../services/notificationTemplateMockBackend';
 import {
   missingRequiredParameters,
   validateTemplate,
@@ -95,8 +96,8 @@ function draftFromTemplate(template: NotificationTemplate): TemplateDraft {
     parameterKeys: template.parameters
       .map((parameter) => `${parameter.key}${parameter.required ? '' : '?'}`)
       .join('\n'),
-    subject: template.subject ?? '',
-    htmlBody: template.htmlBody ?? '',
+    subject: template.subject,
+    htmlBody: template.htmlBody,
     textBody: template.textBody,
   };
 }
@@ -149,7 +150,13 @@ function EmailPreview({ html, title }: { html: string; title: string }) {
 
 function JsonBlock({ label, json }: { label: string; json: string | null }) {
   const [copied, setCopied] = useState(false);
-  useEffect(() => setCopied(false), [json]);
+  const copy = () => {
+    void navigator.clipboard
+      ?.writeText(json ?? '')
+      .then(() => setCopied(true))
+      .catch(() => undefined);
+    window.setTimeout(() => setCopied(false), 1600);
+  };
   return (
     <div>
       <div className="nb-json-head">
@@ -158,12 +165,7 @@ function JsonBlock({ label, json }: { label: string; json: string | null }) {
           type="button"
           className="nb-link"
           disabled={!json}
-          onClick={() => {
-            void navigator.clipboard
-              ?.writeText(json ?? '')
-              .then(() => setCopied(true))
-              .catch(() => setCopied(false));
-          }}
+          onClick={copy}
         >
           {copied ? 'Copied' : 'Copy'}
         </button>
@@ -216,6 +218,7 @@ export default function NotificationBuilder() {
   }, [tenantId, canManage]);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- initial data load; setState happens async in the promise chain, not synchronously
     void refresh();
   }, [refresh]);
 
@@ -427,7 +430,7 @@ export default function NotificationBuilder() {
                   <strong>Subject</strong> {viewing.subject}
                 </p>
                 <EmailPreview
-                  html={viewing.htmlBody ?? ''}
+                  html={viewing.htmlBody}
                   title="Email template preview"
                 />
               </>
@@ -515,6 +518,8 @@ function TemplateEditor({
   const [busy, setBusy] = useState(false);
   const [tab, setTab] = useState<EditorTab>('build');
   const [testSource, setTestSource] = useState<TestSource>('mock');
+  const [testStatus, setTestStatus] = useState<number | null>(null);
+  const [testError, setTestError] = useState<{ message: string; code: string } | null>(null);
   const [testResult, setTestResult] =
     useState<RenderedNotificationTemplate | null>(null);
   const [testing, setTesting] = useState(false);
@@ -525,6 +530,8 @@ function TemplateEditor({
   function clearTestResult() {
     testSequence.current += 1;
     setTestResult(null);
+    setTestStatus(null);
+    setTestError(null);
   }
 
   function setSampleValuesText(value: string) {
@@ -547,15 +554,16 @@ function TemplateEditor({
   }
 
   function getInput(htmlBody = draft.htmlBody): TemplateInput {
+    const isEmail = draft.channel === 'EMAIL';
     return {
       tenantId,
       name: draft.name.trim(),
       channel: draft.channel,
       status: draft.status,
       parameters,
-      ...(draft.channel === 'EMAIL'
-        ? { subject: draft.subject.trim(), htmlBody }
-        : {}),
+      // Unified schema: EMAIL-only fields are always present, empty for SMS.
+      subject: isEmail ? draft.subject.trim() : '',
+      htmlBody: isEmail ? htmlBody : '',
       textBody: draft.textBody,
     };
   }
@@ -625,8 +633,8 @@ function TemplateEditor({
         channel: draft.channel,
         status: draft.status,
         parameters,
-        subject: draft.subject,
-        htmlBody: draft.htmlBody,
+        subject: draft.channel === 'EMAIL' ? draft.subject : '',
+        htmlBody: draft.channel === 'EMAIL' ? draft.htmlBody : '',
         textBody: draft.textBody,
         createdAt: '',
         updatedAt: '',
@@ -636,19 +644,14 @@ function TemplateEditor({
         setErrors([`Provide values for: ${missingRequired.join(', ')}`]);
         return;
       }
+      const isEmail = draft.channel === 'EMAIL';
       const rendered: RenderedNotificationTemplate = {
         templateId: template.id,
         channel: draft.channel,
-        ...(draft.channel === 'EMAIL'
-          ? {
-              subject: renderTemplate(draft.subject, values),
-              htmlBody: renderTemplate(
-                sanitizeEmailHtml(draft.htmlBody),
-                values,
-                true
-              ),
-            }
-          : {}),
+        subject: isEmail ? renderTemplate(draft.subject, values) : '',
+        htmlBody: isEmail
+          ? renderTemplate(sanitizeEmailHtml(draft.htmlBody), values, true)
+          : '',
         textBody: renderTemplate(draft.textBody, values),
       };
       setPreview(rendered);
@@ -719,7 +722,11 @@ function TemplateEditor({
         2
       )
     : null;
-  const responseJson = testResult ? JSON.stringify(testResult, null, 2) : null;
+  const responseJson = testResult
+    ? JSON.stringify(testResult, null, 2)
+    : testError
+      ? JSON.stringify(testError, null, 2)
+      : null;
 
   function selectTab(next: EditorTab) {
     setTab(next);
@@ -758,8 +765,32 @@ function TemplateEditor({
       await renderSavedTemplate();
       return;
     }
-    const rendered = await renderPreview();
-    if (rendered) setTestResult(rendered);
+    // Mock backend replica: same validation order, status codes and error
+    // bodies as the documented endpoint, evaluated against the current draft.
+    const template: NotificationTemplate = {
+      id: draft.id ?? 'preview',
+      tenantId,
+      name: draft.name,
+      channel: draft.channel,
+      status: draft.status === 'active' && draft.id ? 'active' : draft.status,
+      parameters,
+      subject: isEmail ? draft.subject : '',
+      htmlBody: isEmail ? draft.htmlBody : '',
+      textBody: draft.textBody,
+      createdAt: '',
+      updatedAt: '',
+    };
+    const result = renderWithMockBackend(template, {
+      id: draft.id ?? 'preview',
+      channel: draft.channel,
+      parameters: sampleValues ?? {},
+    });
+    setTestStatus(result.status);
+    if (result.status === 200) {
+      setTestResult(result.body);
+    } else {
+      setTestError(result.body);
+    }
   }
 
   return (
@@ -1133,26 +1164,38 @@ function TemplateEditor({
             <p className="nb-section-title">
               <Braces aria-hidden="true" /> Response
             </p>
-            {testResult && responseJson ? (
+            {testStatus !== null && (
+              <p className="nb-hint">
+                HTTP {testStatus}{' '}
+                {testStatus === 200
+                  ? 'OK — rendered successfully'
+                  : '— request rejected, same error contract as the backend'}
+              </p>
+            )}
+            {(testResult || testError) && responseJson ? (
               <>
                 <JsonBlock label="Response body" json={responseJson} />
-                <p className="nb-section-title">
-                  <Eye aria-hidden="true" /> What the recipient gets
-                </p>
-                {testResult.channel === 'EMAIL' ? (
+                {testResult && (
                   <>
-                    <p className="nb-subject-line">
-                      <strong>Subject</strong> {testResult.subject}
+                    <p className="nb-section-title">
+                      <Eye aria-hidden="true" /> What the recipient gets
                     </p>
-                    <EmailPreview
-                      html={testResult.htmlBody ?? ''}
-                      title="Test response preview"
-                    />
+                    {testResult.channel === 'EMAIL' ? (
+                      <>
+                        <p className="nb-subject-line">
+                          <strong>Subject</strong> {testResult.subject}
+                        </p>
+                        <EmailPreview
+                          html={testResult.htmlBody}
+                          title="Test response preview"
+                        />
+                      </>
+                    ) : (
+                      <div className="nb-sms">
+                        <p className="nb-plain">{testResult.textBody}</p>
+                      </div>
+                    )}
                   </>
-                ) : (
-                  <div className="nb-sms">
-                    <p className="nb-plain">{testResult.textBody}</p>
-                  </div>
                 )}
               </>
             ) : (
