@@ -1,5 +1,6 @@
 import type { ApiCall } from './bugReportTypes';
 import { capBody, redact, redactHeaders, redactUrl } from './redact';
+import { markActive } from '../services/sessionActivityService';
 
 const MAX_KEPT = 10;
 const calls: ApiCall[] = [];
@@ -15,6 +16,9 @@ type NewCall = Omit<ApiCall, 'id' | 'at' | 'failed'> & {
 
 /** Record one API call (use from axios interceptors / API clients; fetch is recorded automatically). */
 export function recordApiCall(c: NewCall): ApiCall {
+  // API traffic counts as session activity: a background refresh or
+  // polling request keeps the idle timer from logging an active user out.
+  markActive();
   const recorded: ApiCall = {
     ...c,
     id: `call-${++seq}`,

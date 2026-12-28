@@ -220,7 +220,7 @@
 .d-greeting {
   position: relative;
   z-index: 1;
-  margin-top: 22px;
+  margin-top: 26px;
   max-width: 760px;
 }
 .d-greeting .d-org-selected {

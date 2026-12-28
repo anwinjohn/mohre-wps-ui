@@ -16,10 +16,12 @@ export const WARNING_LEAD_MS = 60 * 1000; // countdown starts at T-60s
 
 const ACTIVITY_STORAGE_KEY = 'wps_connect_last_activity';
 const CHANNEL_NAME = 'wps_connect_session_activity';
-/** Throttle window for high-frequency DOM events. */
-const THROTTLE_MS = 5_000;
+/** Throttle window for high-frequency DOM events and storage writes. */
+const THROTTLE_MS = 10_000;
 /** Backstop tick for the countdown display. */
 const TICK_MS = 1_000;
+/** Periodic inactivity sweep; logout only fires past the full idle window. */
+const SWEEP_MS = 20_000;
 
 export interface SessionActivityState {
   /** True while the pre-logout warning modal is showing. */
@@ -38,6 +40,7 @@ const store = createStore<SessionActivityState>(IDLE_STATE);
 let started = false;
 let channel: BroadcastChannel | null = null;
 let tickHandle: ReturnType<typeof setInterval> | undefined;
+let sweepHandle: ReturnType<typeof setInterval> | undefined;
 let warningTimer: ReturnType<typeof setTimeout> | undefined;
 let logoutTimer: ReturnType<typeof setTimeout> | undefined;
 let lastActivityAt = Date.now();
@@ -125,6 +128,15 @@ function hardLogout() {
   void signOutFn?.();
 }
 
+/**
+ * Periodic sweep that independently compares elapsed inactivity against the
+ * idle window, so logout cannot be missed if a timeout was dropped (throttled
+ * background tabs, timer clamping). It re-checks elapsed time before firing.
+ */
+function sweep(): void {
+  if (Date.now() - lastActivityAt >= IDLE_TIMEOUT_MS) hardLogout();
+}
+
 function onTick(): void {
   if (criticalOps > 0) {
     markActive();
@@ -158,6 +170,7 @@ export function startSessionActivityTracking(): void {
   }
   scheduleTimers();
   tickHandle = setInterval(onTick, TICK_MS);
+  sweepHandle = setInterval(sweep, SWEEP_MS);
 
   const throttled = () => markActive();
   const events = [
@@ -207,6 +220,8 @@ export function stopSessionActivityTracking(): void {
   channel = null;
   if (tickHandle) clearInterval(tickHandle);
   tickHandle = undefined;
+  if (sweepHandle) clearInterval(sweepHandle);
+  sweepHandle = undefined;
   if (warningTimer) clearTimeout(warningTimer);
   warningTimer = undefined;
   if (logoutTimer) clearTimeout(logoutTimer);

@@ -120,3 +120,14 @@ export async function secureLocalStorageGet(
 export function secureLocalStorageRemove(key: string): void {
   localStorage.removeItem(key);
 }
+
+/** All managed keys with the given prefix, for scoped cache eviction. */
+export function secureLocalStorageKeys(prefix: string): string[] {
+  const keys: string[] = [];
+  for (let i = 0; i < localStorage.length; i += 1) {
+    const key = localStorage.key(i);
+    if (key && key.startsWith(prefix)) keys.push(key);
+  }
+  return keys;
+}
+

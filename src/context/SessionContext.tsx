@@ -36,6 +36,12 @@ import {
 import type { OrganizationAccess } from '../types/access';
 import type { OrganizationSummary } from '../types/login';
 import { bugReport } from '../services/bugReportService';
+import {
+  cacheAccess,
+  clearCachedAccess,
+  loadCachedAccess,
+  type AccessContext,
+} from '../services/accessCache';
 import { SessionContext } from './sessionContextCore';
 import type { SessionContextValue, SessionStatus } from './sessionContextCore';
 import {
@@ -114,6 +120,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           if (seq !== accessSeq.current) return null; // superseded by a newer selection
           setAccess(next);
           permissionGuard.setAccess(next);
+          cacheAccess(forUserId, {
+            kind: 'org',
+            organisationId: forOrgId,
+          }, next);
           return next;
         } catch (error) {
           if (seq !== accessSeq.current) return null;
@@ -140,8 +150,18 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   );
 
   // Re-run access resolution whenever the active user+organisation changes.
+  // The payload is cached per user+org (or basic-user) context, so a browser
+  // refresh rehydrates from storage instead of re-calling /v1/user/access;
+  // the network call fires only on a genuine context switch (or when the
+  // user explicitly retries after a failure).
+  const accessContextKey =
+    userId && organizationId
+      ? `${userId}|${organizationId}`
+      : userId
+        ? `${userId}|basic`
+        : null;
   useEffect(() => {
-    if (!userId || !organizationId) {
+    if (!accessContextKey) {
       setAccess(null);
       setAccessError(null);
       setAccessLoading(false);
@@ -149,8 +169,35 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       permissionGuard.setHydrating(true);
       return;
     }
-    void fetchAccess(userId, organizationId);
-  }, [userId, organizationId, fetchAccess]);
+    const [forUserId, contextPart] = accessContextKey.split('|');
+    const context: AccessContext =
+      contextPart === 'basic'
+        ? { kind: 'basic' }
+        : { kind: 'org', organisationId: contextPart };
+    const seq = ++accessSeq.current;
+    setAccessLoading(true);
+    permissionGuard.setHydrating(true);
+    setAccessError(null);
+    void loadCachedAccess(forUserId, context).then((cached) => {
+      if (seq !== accessSeq.current) return;
+      if (cached) {
+        setAccess(cached);
+        setAccessError(null);
+        setAccessLoading(false);
+        permissionGuard.setAccess(cached);
+        permissionGuard.setHydrating(false);
+        return;
+      }
+      // Cache miss: the first visit to this user+org context (or a basic
+      // context that has never been onboarded) resolves over the network.
+      if (context.kind === 'org') {
+        void fetchAccess(forUserId, context.organisationId);
+      } else {
+        setAccessLoading(false);
+        permissionGuard.setHydrating(false);
+      }
+    });
+  }, [accessContextKey, fetchAccess]);
 
   useEffect(() => {
     setSessionContext({
@@ -264,6 +311,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       if (seq !== accessSeq.current) return null;
       setAccess(next);
       permissionGuard.setAccess(next);
+      cacheAccess(userId, { kind: 'basic' }, next);
       return next;
     } catch (error) {
       if (seq !== accessSeq.current) return null;
@@ -283,6 +331,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const signOut = useCallback(async (reason?: string) => {
     stopSessionActivityTracking();
+    clearCachedAccess(session?.user.id);
     await clearUserSession();
     await setAuthToken(null);
     setRefreshToken(null);
@@ -310,7 +359,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         /* session storage may be disabled */
       }
     }
-  }, []);
+  }, [session]);
 
   useEffect(() => {
     setAuthFailureHandler(() => {
