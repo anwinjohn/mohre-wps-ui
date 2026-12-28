@@ -384,6 +384,7 @@ textarea.a-input {
   align-items: center;
   gap: 9px;
   margin-left: auto;
+  color: var(--canvas-2);
 }
 .d-footer svg {
   width: 18px;

@@ -1,3 +1,7 @@
+import {
+  secureLocalStorageGet,
+  secureLocalStorageSet,
+} from '../services/secureStorage';
 import type { AppUser } from '../types/session';
 
 export interface PageAccessEntry {
@@ -13,12 +17,13 @@ const AUDIT_KEY = 'wps.audit';
 export async function logPageAccess(entry: PageAccessEntry): Promise<void> {
   // Audit trail buffer. Point this at the compliance API when available.
   try {
-    const raw = localStorage.getItem(AUDIT_KEY);
+    const raw = await secureLocalStorageGet(AUDIT_KEY);
     const log: PageAccessEntry[] = raw
       ? (JSON.parse(raw) as PageAccessEntry[])
       : [];
     log.push({ ...entry, at: new Date().toISOString() });
-    localStorage.setItem(AUDIT_KEY, JSON.stringify(log.slice(-500)));
+    secureLocalStorageSet(AUDIT_KEY, JSON.stringify(log.slice(-500)));
+    // localStorage.setItem(AUDIT_KEY, JSON.stringify(log.slice(-500)));
   } catch {
     // auditing must never break navigation
   }

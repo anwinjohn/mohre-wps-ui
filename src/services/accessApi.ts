@@ -65,6 +65,7 @@ async function requestUserAccess(payload: {
   const response = await apiClient.post<unknown>('/v1/user/access', payload);
   const body = assertObject(response.data, 'Access');
   const role = assertObject(body.role, 'Access role');
+  console.log('response : ', response);
   if (
     typeof role.name !== 'string' ||
     typeof role.code !== 'string' ||

@@ -338,7 +338,7 @@ export function Sidebar({
       </div>
       {groups.length > 0 && (
         <section className="d-side-foot" aria-label="Account">
-          <p className="d-group-label">Account</p>
+          {/* <p className="d-group-label">Account</p> */}
           <ul>
             <li>
               <NavLink

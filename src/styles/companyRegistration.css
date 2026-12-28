@@ -671,6 +671,8 @@
 
 .cr-company.is-disabled {
   cursor: not-allowed;
+  pointer-events: none;
+  opacity: 0.62;
 }
 
 /* Row 1: English left, Arabic right. Wraps instead of clipping. */

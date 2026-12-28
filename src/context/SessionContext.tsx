@@ -237,6 +237,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setRefreshToken(next.token.refreshToken ?? null);
     setSession(stored);
     setStatus('authenticated');
+    markActive();
     setPostLoginResolved(true);
     // The role/menu listing is fetched by the selection effect above; login
     // routing does not depend on it.

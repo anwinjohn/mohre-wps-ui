@@ -9,6 +9,7 @@ import { bugReport } from './bugReportService';
 import { recordApiCall } from '../shared/apiRecorder';
 import { redact, redactUrl } from '../shared/redact';
 import { RetryCircuit } from './requestResilience';
+import { markActive } from './sessionActivityService';
 
 export {
   secureLocalStorageGet,
@@ -1349,6 +1350,9 @@ async function requestOnce<T>(
   path: string,
   options: RequestOptions
 ): Promise<ApiResponse<T>> {
+  // Authenticated API traffic is evidence of an active session. The activity
+  // service throttles persistence and synchronizes this across open tabs.
+  if (userAccessToken) markActive();
   const url = buildUrl(path, options.query);
   const init = options as InternalRequest;
   try {

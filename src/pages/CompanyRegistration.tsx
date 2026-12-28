@@ -88,15 +88,28 @@ const messageOf = (err: unknown) =>
 
 type Tone = 'green' | 'red' | 'amber' | 'gray';
 
+const normalizedStatus = (value?: string | null) =>
+  (value ?? '').trim().toLowerCase();
+
+const isCompanyBlocked = (c: CompanyRecord) =>
+  normalizedStatus(c.companyStatus) === 'blocked' || c.companyStatusCode === 0;
+
+const isRegistrationStatusInProcess = (value?: string | null) =>
+  ['submitted', 'inprogress', 'in progress'].includes(normalizedStatus(value));
+
+const isRegistrationInProcess = (c: CompanyRecord) =>
+  isRegistrationStatusInProcess(c.registrationStatus);
+
+const isCompanyEligible = (c: CompanyRecord) =>
+  normalizedStatus(c.companyStatus) === 'active' &&
+  normalizedStatus(c.registrationStatus) === 'notavailable' &&
+  !isCompanyBlocked(c);
+
 const statusTone = (c: CompanyRecord): Tone =>
-  c.companyStatusCode === 1
-    ? 'green'
-    : c.companyStatusCode === 0
-      ? 'red'
-      : 'gray';
+  isCompanyBlocked(c) ? 'red' : isCompanyEligible(c) ? 'green' : 'gray';
 
 const registrationTone = (s?: string | null): Tone =>
-  s === 'InProgress' ? 'amber' : 'gray';
+  isRegistrationStatusInProcess(s) ? 'amber' : 'gray';
 
 function Chip({ tone, children }: { tone: Tone; children: ReactNode }) {
   return <span className={`cr-chip cr-chip--${tone}`}>{children}</span>;
@@ -135,19 +148,19 @@ function Fact({ label, children }: { label: ReactNode; children?: ReactNode }) {
 
 /** Why a company can't be picked, or null when it can. */
 function blockedReason(c: CompanyRecord, done: boolean): string | null {
-  if (done) return 'Submitted in this session';
-  if (c.companyStatusCode === 0) return 'Registration Unavailable';
-  if (c.registrationStatus === 'InProgress')
-    return 'Registration already in progress';
+  if (done || normalizedStatus(c.registrationStatus) === 'submitted')
+    return 'Registration submitted';
+  if (isCompanyBlocked(c)) return 'This company is blocked from onboarding';
+  if (isRegistrationInProcess(c)) return 'Registration is already in progress';
+  if (!isCompanyEligible(c)) return 'Not eligible for onboarding';
   return null;
 }
 
 /** Which status block a company belongs to. Mirrors blockedReason. */
 function categoryOf(c: CompanyRecord, done: boolean): Category {
-  if (done) return 'submitted';
-  if (c.companyStatusCode === 0) return 'blocked';
-  if (c.registrationStatus === 'InProgress') return 'submitted';
-  return 'active';
+  if (isCompanyBlocked(c)) return 'blocked';
+  if (done || isRegistrationInProcess(c)) return 'submitted';
+  return isCompanyEligible(c) ? 'active' : 'blocked';
 }
 
 /* ------------------------------------------------------------------ */
@@ -313,11 +326,7 @@ function PrintReceipt({ entry }: { entry: Submission }) {
           </p>
           <p className="cr-print-regno">{result.registrationNumber || '—'}</p>
         </div>
-        <span className="cr-print-badge">
-          {result.registrationStatus
-            ? humanize(result.registrationStatus)
-            : 'Submitted'}
-        </span>
+        <span className="cr-print-badge">{'Submitted'}</span>
       </div>
       <p className="cr-print-message">
         {result.message || 'Transaction successful'}
@@ -492,10 +501,15 @@ export function CompanyRegistration() {
       const company = owner.company.find(
         (c) => companyKey(owner, c) === selectedKey
       );
-      if (company) return { owner, company };
+      if (
+        company &&
+        isCompanyEligible(company) &&
+        !submitted[companyKey(owner, company)]
+      )
+        return { owner, company };
     }
     return null;
-  }, [lookup, selectedKey]);
+  }, [lookup, selectedKey, submitted]);
 
   const totalCompanies =
     lookup?.owners.reduce((n, o) => n + o.company.length, 0) ?? 0;
@@ -568,7 +582,10 @@ export function CompanyRegistration() {
   };
 
   const goDetails = () => {
-    if (!selection) return;
+    if (!selection || !isAvailable(selection.owner, selection.company)) {
+      setSelectedKey(null);
+      return;
+    }
     if (sameAsOwner) {
       setPerson((p) => ({
         ...p,
@@ -601,7 +618,15 @@ export function CompanyRegistration() {
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!selection) return;
+    if (
+      !selection ||
+      !isAvailable(selection.owner, selection.company) ||
+      submitting
+    ) {
+      setStep('select');
+      setSelectedKey(null);
+      return;
+    }
     setTouched({ name: true, eid: true, mobile: true, consent: true });
     if (errors.name || errors.eid || errors.mobile || errors.consent) {
       requestAnimationFrame(() =>
@@ -882,6 +907,7 @@ export function CompanyRegistration() {
                             key={key}
                             className={`cr-company cr-company--${category}${checked ? ' is-checked' : ''}${reason ? ' is-disabled' : ''}`}
                             title={reason ?? undefined}
+                            aria-disabled={Boolean(reason)}
                           >
                             <input
                               type="radio"
@@ -889,7 +915,9 @@ export function CompanyRegistration() {
                               className="cr-radio"
                               checked={checked}
                               disabled={Boolean(reason)}
-                              onChange={() => setSelectedKey(key)}
+                              onChange={() => {
+                                if (isAvailable(owner, c)) setSelectedKey(key);
+                              }}
                             />
 
                             <span className="cr-company-head">
@@ -931,13 +959,26 @@ export function CompanyRegistration() {
                               <span className="cr-cell cr-cell--status">
                                 <Bi en="Status" ar="الحالة" />
                                 <span className="cr-chips">
-                                  {c.companyStatus ? (
+                                  {isCompanyBlocked(c) ? (
+                                    <Chip tone="red">Blocked</Chip>
+                                  ) : c.companyStatus ? (
                                     <Chip tone={statusTone(c)}>
                                       {c.companyStatus}
                                     </Chip>
                                   ) : null}
-                                  {done ? (
-                                    <Chip tone="amber">Submitted</Chip>
+                                  {isCompanyEligible(c) ? (
+                                    <Chip tone="green">
+                                      Eligible for Onboarding
+                                    </Chip>
+                                  ) : null}
+                                  {done ||
+                                  normalizedStatus(c.registrationStatus) ===
+                                    'submitted' ? (
+                                    <Chip tone="amber">
+                                      Registration Submitted
+                                    </Chip>
+                                  ) : isRegistrationInProcess(c) ? (
+                                    <Chip tone="amber">In Process</Chip>
                                   ) : c.registrationStatus ? (
                                     <Chip
                                       tone={registrationTone(
@@ -950,7 +991,11 @@ export function CompanyRegistration() {
                                   ) : null}
                                 </span>
                                 {reason ? (
-                                  <span className="cr-reason">{reason}</span>
+                                  <span className="cr-reason">
+                                    {isCompanyBlocked(c)
+                                      ? 'This company is blocked from onboarding.'
+                                      : reason}
+                                  </span>
                                 ) : null}
                               </span>
                             </span>

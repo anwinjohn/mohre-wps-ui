@@ -1,4 +1,5 @@
 import { apiClient } from './apiClient';
+import { notify } from './notificationService';
 import { loadUserSession } from './userSessionStore';
 /* ------------------------------------------------------------------ */
 /* Endpoints + transport                                               */
@@ -134,9 +135,13 @@ export interface LookupResult {
 export async function lookupCompanies(
   emiratesID: string
 ): Promise<LookupResult> {
-  const raw = await apiClient.post<Envelope<OwnerItem>>(ENDPOINTS.lookup, {
-    emiratesID,
-  });
+  const raw = await apiClient.post<Envelope<OwnerItem>>(
+    '/v1/company/registration/list',
+    {
+      emiratesID,
+    }
+  );
+  console.log(raw.data);
   const { wsiRefNo, items } = unwrap(
     raw.data,
     "We couldn't look up this Emirates ID."
@@ -268,7 +273,12 @@ export async function registerCompany(
     '/v1/company/registration/doRegister',
     payload
   );
-  console.log('register res : ', raw.data);
+  if (raw.status === 200) {
+    notify.success('MoHRE onbaording request submitted.');
+  } else {
+    const msg = raw.data?.detail ?? "We couldn't submit this registration.";
+    notify.error(msg);
+  }
   const { wsiRefNo, referenceId, message, items } = unwrap(
     raw.data,
     "We couldn't submit this registration."

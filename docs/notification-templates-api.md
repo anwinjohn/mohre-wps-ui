@@ -15,14 +15,13 @@ backend must implement.
 ```json
 {
   "id": "tmpl_01J...",
-  "tenantId": "tenant-123",
   "name": "Payroll transfer processed",
   "channel": "EMAIL",
   "status": "active",
   "parameters": [
-    { "key": "fullName", "required": true },
-    { "key": "reference", "required": true },
-    { "key": "amount", "required": false }
+    { "key": "fullName" },
+    { "key": "reference" },
+    { "key": "amount" }
   ],
   "subject": "Transfer {{reference}} processed",
   "htmlBody": "<p>Hello {{fullName}},</p><p>Reference: {{reference}}</p>",
@@ -39,14 +38,14 @@ parameter optional. Every placeholder must have parameter metadata.
 
 ## Endpoints
 
-| Method | Path | Behavior |
-| --- | --- | --- |
-| `GET` | `/notifications/templates?tenantId=...` | List templates for the authorized tenant |
-| `GET` | `/notifications/templates/{template_id}` | Read one template within the authorized tenant |
-| `POST` | `/notifications/templates` | Create a template; tenant comes from the authorized request context and must match the body |
-| `PUT` | `/notifications/templates/{template_id}` | Update a template within the authorized tenant |
-| `DELETE` | `/notifications/templates/{template_id}` | Delete a template within the authorized tenant; return `204` |
-| `POST` | `/notifications/templates/{template_id}/render` | Render the active saved template using parameters |
+| Method   | Path                                            | Behavior                                                                                    |
+| -------- | ----------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `GET`    | `/notifications/templates`                      | List templates for the authorized tenant                                                    |
+| `GET`    | `/notifications/templates/{template_id}`        | Read one template within the authorized tenant                                              |
+| `POST`   | `/notifications/templates`                      | Create a template; tenant comes from the authorized request context and must match the body |
+| `PUT`    | `/notifications/templates/{template_id}`        | Update a template within the authorized tenant                                              |
+| `DELETE` | `/notifications/templates/{template_id}`        | Delete a template within the authorized tenant; return `204`                                |
+| `POST`   | `/notifications/templates/{template_id}/render` | Render the active saved template using parameters                                           |
 
 Successful create returns `201` and the saved template. List returns an array;
 read/update return a template. API errors should return a JSON object with a
@@ -61,6 +60,8 @@ Content-Type: application/json
 
 ```json
 {
+  "id": "tmpl_01J...",
+  "channel": "EMAIL",
   "parameters": {
     "fullName": "John Doe",
     "reference": "WPS-2026-A8F92K",
@@ -79,7 +80,7 @@ Content-Type: application/json
 }
 ```
 
-The backend should fetch the template by both its ID and authorized tenant,
+The backend should fetch the template by its ID
 require `status=active`, validate the parameter object against the template's
 metadata, reject missing required values and unknown parameter keys with `422`,
 and replace omitted optional values with an empty string. Unknown IDs return
@@ -92,3 +93,94 @@ stored email markup on write as well as escape all render values.
 The editor's Preview action renders the unsaved draft locally in a sandboxed
 iframe. “Render saved version” calls the server endpoint above, so integrations
 can exercise the same active-template renderer used by delivery services.
+
+sample:
+sample email template:
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Welcome to {{company_name}}</title>
+</head>
+<body style="margin: 0; padding: 0; background-color: #f4f6f8; font-family: Arial, Helvetica, sans-serif; color: #333333;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color: #f4f6f8; padding: 30px 15px;">
+    <tr>
+      <td align="center">
+        <!-- Main Card -->
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width: 560px; background-color: #ffffff; border-radius: 8px; overflow: hidden; box-shadow: 0 2px 8px rgba(0,0,0,0.06);">
+
+          <!-- Header -->
+          <tr>
+            <td style="background-color: #1a73e8; padding: 24px 30px; text-align: center;">
+              <h1 style="margin: 0; color: #ffffff; font-size: 22px; font-weight: bold;">{{company_name}}</h1>
+            </td>
+          </tr>
+
+          <!-- Body -->
+          <tr>
+            <td style="padding: 30px;">
+              <p style="margin: 0 0 16px; font-size: 16px;">Hi <strong>{{customer_name}}</strong>,</p>
+              <p style="margin: 0 0 20px; font-size: 15px; line-height: 1.5; color: #555555;">
+                Welcome aboard! Your account is officially active and ready to go. Keep your account details below handy for future reference:
+              </p>
+
+              <!-- Account Details Box -->
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; margin-bottom: 24px;">
+                <tr>
+                  <td style="padding: 16px 20px;">
+                    <p style="margin: 0 0 8px; font-size: 14px; color: #475569;">
+                      <strong>Account Holder:</strong> {{customer_full_name}}
+                    </p>
+                    <p style="margin: 0 0 8px; font-size: 14px; color: #475569;">
+                      <strong>Account Code:</strong> <span style="font-family: monospace; background-color: #e2e8f0; padding: 2px 6px; border-radius: 4px; color: #0f172a;">{{account_code}}</span>
+                    </p>
+                    <p style="margin: 0; font-size: 14px; color: #475569;">
+                      <strong>Plan / Tier:</strong> {{plan_name}}
+                    </p>
+                  </td>
+                </tr>
+              </table>
+
+              <!-- CTA Button -->
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+                <tr>
+                  <td align="center" style="padding-bottom: 24px;">
+                    <a href="{{login_url}}" style="display: inline-block; background-color: #1a73e8; color: #ffffff; text-decoration: none; font-size: 15px; font-weight: bold; padding: 12px 28px; border-radius: 6px;">
+                      Access Your Dashboard
+                    </a>
+                  </td>
+                </tr>
+              </table>
+
+              <p style="margin: 0; font-size: 14px; line-height: 1.5; color: #666666;">
+                Need help getting started? Reply directly to this email or contact us at <a href="mailto:{{support_email}}" style="color: #1a73e8; text-decoration: none;">{{support_email}}</a>.
+              </p>
+            </td>
+          </tr>
+
+          <!-- Footer -->
+          <tr>
+            <td style="background-color: #f8fafc; padding: 16px 30px; text-align: center; border-top: 1px solid #eeeeee;">
+              <p style="margin: 0; font-size: 12px; color: #888888;">
+                &copy; 2026 {{company_name}}. All rights reserved.
+              </p>
+            </td>
+          </tr>
+
+        </table>
+      </td>
+    </tr>
+
+  </table>
+</body>
+</html>
+
+parameter keys:
+company_name
+customer_name
+customer_full_name
+plan_name
+account_code
+support_email

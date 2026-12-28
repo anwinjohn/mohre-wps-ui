@@ -397,8 +397,8 @@
    instead of borders. */
 .d-hero {
   position: relative;
-  margin: 12px calc(var(--page-x) * -1) 0;
-  padding: 34px 32px 96px;
+  margin: 0px calc(var(--page-x) * -1) 0;
+  padding: 34px 50px 96px;
   background:
     linear-gradient(105deg, rgba(202, 237, 240, 0.35), transparent 55%),
     var(--canvas, #eaf6f7) center right / cover no-repeat;
@@ -410,7 +410,12 @@
   background-image: inherit;
   background-position: center right;
   background-size: cover;
-  -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 42%, transparent 96%);
+  -webkit-mask-image: linear-gradient(
+    180deg,
+    #000 0%,
+    #000 42%,
+    transparent 96%
+  );
   mask-image: linear-gradient(180deg, #000 0%, #000 42%, transparent 96%);
   pointer-events: none;
 }
@@ -419,7 +424,11 @@
   position: absolute;
   inset: 0;
   background:
-    radial-gradient(90% 70% at 88% 0%, rgba(255, 255, 255, 0.28), transparent 60%),
+    radial-gradient(
+      90% 70% at 88% 0%,
+      rgba(255, 255, 255, 0.28),
+      transparent 60%
+    ),
     linear-gradient(180deg, transparent 45%, var(--canvas, #eaf6f7) 96%);
   pointer-events: none;
 }

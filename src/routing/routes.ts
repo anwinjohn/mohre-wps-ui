@@ -33,7 +33,7 @@ const PAGE_MODULES: Record<string, LazyExoticComponent<ComponentType>> = {
   ),
   [TRUSTED_DEVICES_PATH]: lazy(() => import('../pages/TrustedDevices')),
   '/admin/logs': lazy(() => import('../admin/AdminApp')),
-  '/company/mohreRegistration': lazy(async () => {
+  '/company/mohre-registration': lazy(async () => {
     const page = await import('../pages/CompanyRegistration');
     return { default: page.CompanyRegistration };
   }),
@@ -95,7 +95,8 @@ export function flattenAccessRoutes(menus: AccessMenuNode[]): NavRoute[] {
 export function useAccessRoutes(): NavRoute[] {
   const { access, organizations } = useSession();
   return useMemo(() => {
-    if (access) return addTrustedDevicesRoute(flattenAccessRoutes(access.menus));
+    if (access)
+      return addTrustedDevicesRoute(flattenAccessRoutes(access.menus));
 
     // Users without an organisation cannot call /v1/user/access. Keep the
     // dashboard route available so its onboarding banner can render instead

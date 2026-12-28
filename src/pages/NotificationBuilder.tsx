@@ -1,7 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Mail, MessageSquare, Plus, Pencil, Trash2, Eye, Save } from 'lucide-react';
+import {
+  Mail,
+  MessageSquare,
+  Plus,
+  Pencil,
+  Trash2,
+  Eye,
+  Save,
+} from 'lucide-react';
 import { useSession } from '../context/useSession';
-import { beginCriticalOperation, endCriticalOperation } from '../services/sessionActivityService';
+import {
+  beginCriticalOperation,
+  endCriticalOperation,
+} from '../services/sessionActivityService';
 import { permissionGuard } from '../services/permissionGuard';
 import {
   ConfirmDialog,
@@ -75,7 +86,10 @@ function draftFromTemplate(template: NotificationTemplate): TemplateDraft {
 
 function parametersFromKeys(keys: string) {
   const unique = new Map<string, boolean>();
-  for (const raw of keys.split(/[\n,]/).map((key) => key.trim()).filter(Boolean)) {
+  for (const raw of keys
+    .split(/[\n,]/)
+    .map((key) => key.trim())
+    .filter(Boolean)) {
     const required = !raw.endsWith('?');
     const key = required ? raw : raw.slice(0, -1).trim();
     if (key) unique.set(key, required);
@@ -124,7 +138,8 @@ function EmailPreview({ html, title }: { html: string; title: string }) {
 export default function NotificationBuilder() {
   const { user, selectedOrganization } = useSession();
   const tenantId = selectedOrganization?.id ?? '';
-  const canManage = user?.role === 'admin' || Boolean(user?.isPortalAdmin);
+  const canManage =
+    user?.role === 'super-admin' || Boolean(user?.isPortalAdmin);
   const [templates, setTemplates] = useState<NotificationTemplate[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
@@ -148,7 +163,9 @@ export default function NotificationBuilder() {
       if (sequence === loadSequence.current) setTemplates(next);
     } catch (error) {
       if (sequence === loadSequence.current)
-        setLoadError(error instanceof Error ? error.message : 'Could not load templates.');
+        setLoadError(
+          error instanceof Error ? error.message : 'Could not load templates.'
+        );
     } finally {
       if (sequence === loadSequence.current) setLoading(false);
     }
@@ -160,9 +177,11 @@ export default function NotificationBuilder() {
 
   async function deleteTemplate() {
     if (!deleting) return;
-    if (!permissionGuard.guard('notification-templates', 'delete', {
-      message: 'delete notification templates',
-    })) {
+    if (
+      !permissionGuard.guard('notificationTemplates', 'delete', {
+        message: 'delete notification templates',
+      })
+    ) {
       return;
     }
     setPageBusy(true);
@@ -171,7 +190,9 @@ export default function NotificationBuilder() {
       setDeleting(null);
       await refresh();
     } catch (error) {
-      setLoadError(error instanceof Error ? error.message : 'Could not delete template.');
+      setLoadError(
+        error instanceof Error ? error.message : 'Could not delete template.'
+      );
       setDeleting(null);
     } finally {
       setPageBusy(false);
@@ -185,7 +206,11 @@ export default function NotificationBuilder() {
       setViewing(await notificationApi.getTemplate(template.id, tenantId));
     } catch (error) {
       setViewing(null);
-      setLoadError(error instanceof Error ? error.message : 'Could not load template details.');
+      setLoadError(
+        error instanceof Error
+          ? error.message
+          : 'Could not load template details.'
+      );
     }
   }
 
@@ -200,13 +225,17 @@ export default function NotificationBuilder() {
   return (
     <div className="a-page">
       <div className="a-toolbar">
-        {loadError && <ErrorBanner message={loadError} onRetry={() => void refresh()} />}
+        {loadError && (
+          <ErrorBanner message={loadError} onRetry={() => void refresh()} />
+        )}
         <button
           className={`${BUTTON} a-btn--primary`}
           onClick={() => {
-            if (!permissionGuard.guard('notification-templates', 'create', {
-              message: 'create notification templates',
-            })) {
+            if (
+              !permissionGuard.guard('notificationTemplates', 'create', {
+                message: 'create notification templates',
+              })
+            ) {
               return;
             }
             setEditing(blankDraft());
@@ -249,10 +278,13 @@ export default function NotificationBuilder() {
                     <p className="mt-1 text-xs text-slate-500">
                       {channelLabel(template.channel)} · {template.status} ·{' '}
                       {template.parameters.length} parameter
-                      {template.parameters.length === 1 ? '' : 's'} · Updated {formatDate(template.updatedAt)}
+                      {template.parameters.length === 1 ? '' : 's'} · Updated{' '}
+                      {formatDate(template.updatedAt)}
                     </p>
                     <p className="mt-1 truncate font-mono text-xs text-slate-500">
-                      {template.parameters.map((parameter) => `{{${parameter.key}}}`).join('  ') || 'No dynamic parameters'}
+                      {template.parameters
+                        .map((parameter) => `{{${parameter.key}}}`)
+                        .join('  ') || 'No dynamic parameters'}
                     </p>
                   </div>
                 </div>
@@ -266,9 +298,15 @@ export default function NotificationBuilder() {
                   <button
                     className={`${BUTTON} a-btn--ghost`}
                     onClick={() => {
-                      if (!permissionGuard.guard('notification-templates', 'edit', {
-                        message: 'edit notification templates',
-                      })) {
+                      if (
+                        !permissionGuard.guard(
+                          'notificationTemplates',
+                          'edit',
+                          {
+                            message: 'edit notification templates',
+                          }
+                        )
+                      ) {
                         return;
                       }
                       setEditing(draftFromTemplate(template));
@@ -279,9 +317,15 @@ export default function NotificationBuilder() {
                   <button
                     className={`${BUTTON} a-btn--danger`}
                     onClick={() => {
-                      if (!permissionGuard.guard('notification-templates', 'delete', {
-                        message: 'delete notification templates',
-                      })) {
+                      if (
+                        !permissionGuard.guard(
+                          'notificationTemplates',
+                          'delete',
+                          {
+                            message: 'delete notification templates',
+                          }
+                        )
+                      ) {
                         return;
                       }
                       setDeleting(template);
@@ -317,33 +361,55 @@ export default function NotificationBuilder() {
         >
           <div className="space-y-4">
             <p className="text-sm text-slate-500">
-              {channelLabel(viewing.channel)} · {viewing.status} · Updated {formatDate(viewing.updatedAt)}
+              {channelLabel(viewing.channel)} · {viewing.status} · Updated{' '}
+              {formatDate(viewing.updatedAt)}
             </p>
             {viewing.channel === 'EMAIL' ? (
               <>
                 <p className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm">
-                  <span className="font-medium text-slate-600">Subject:</span> {viewing.subject}
+                  <span className="font-medium text-slate-600">Subject:</span>{' '}
+                  {viewing.subject}
                 </p>
-                <EmailPreview html={viewing.htmlBody ?? ''} title="Email template preview" />
-                <pre className="max-h-40 overflow-auto whitespace-pre-wrap rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs">{viewing.textBody}</pre>
+                <EmailPreview
+                  html={viewing.htmlBody ?? ''}
+                  title="Email template preview"
+                />
+                <pre className="max-h-40 overflow-auto whitespace-pre-wrap rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs">
+                  {viewing.textBody}
+                </pre>
               </>
             ) : (
-              <div className="max-w-sm whitespace-pre-wrap rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm">{viewing.textBody}</div>
+              <div className="max-w-sm whitespace-pre-wrap rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm">
+                {viewing.textBody}
+              </div>
             )}
             <div>
-              <h3 className="mb-2 text-sm font-semibold text-slate-800">Parameters</h3>
+              <h3 className="mb-2 text-sm font-semibold text-slate-800">
+                Parameters
+              </h3>
               {viewing.parameters.length ? (
                 <ul className="flex flex-wrap gap-2">
                   {viewing.parameters.map((parameter) => (
-                    <li key={parameter.key} className="rounded-md bg-slate-100 px-2 py-1 font-mono text-xs text-slate-700">
-                      {`{{${parameter.key}}}`} {parameter.required ? '(required)' : '(optional)'}
+                    <li
+                      key={parameter.key}
+                      className="rounded-md bg-slate-100 px-2 py-1 font-mono text-xs text-slate-700"
+                    >
+                      {`{{${parameter.key}}}`}{' '}
+                      {parameter.required ? '(required)' : '(optional)'}
                     </li>
                   ))}
                 </ul>
-              ) : <p className="text-sm text-slate-500">No dynamic parameters.</p>}
+              ) : (
+                <p className="text-sm text-slate-500">No dynamic parameters.</p>
+              )}
             </div>
             <div className="flex justify-end border-t border-slate-100 pt-4">
-              <button className={`${BUTTON} a-btn--ghost`} onClick={() => setViewing(null)}>Close</button>
+              <button
+                className={`${BUTTON} a-btn--ghost`}
+                onClick={() => setViewing(null)}
+              >
+                Close
+              </button>
             </div>
           </div>
         </Modal>
@@ -372,8 +438,12 @@ function TemplateEditor({
   onSaved: () => void | Promise<void>;
 }) {
   const [draft, setDraft] = useState(initial);
-  const [sampleValuesText, setSampleValuesText] = useState(() => sampleJson(initial));
-  const [preview, setPreview] = useState<RenderedNotificationTemplate | null>(null);
+  const [sampleValuesText, setSampleValuesText] = useState(() =>
+    sampleJson(initial)
+  );
+  const [preview, setPreview] = useState<RenderedNotificationTemplate | null>(
+    null
+  );
   const [errors, setErrors] = useState<string[]>([]);
   const [apiError, setApiError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -383,7 +453,10 @@ function TemplateEditor({
     [draft.parameterKeys]
   );
 
-  function change<K extends keyof TemplateDraft>(key: K, value: TemplateDraft[K]) {
+  function change<K extends keyof TemplateDraft>(
+    key: K,
+    value: TemplateDraft[K]
+  ) {
     setDraft((current) => ({ ...current, [key]: value }));
     setPreview(null);
   }
@@ -403,7 +476,8 @@ function TemplateEditor({
   }
 
   async function save() {
-    const htmlBody = draft.channel === 'EMAIL' ? sanitizeEmailHtml(draft.htmlBody) : '';
+    const htmlBody =
+      draft.channel === 'EMAIL' ? sanitizeEmailHtml(draft.htmlBody) : '';
     const input = getInput(htmlBody);
     const validationErrors = validateTemplate({
       name: input.name,
@@ -424,7 +498,9 @@ function TemplateEditor({
       else await notificationApi.createTemplate(input);
       await onSaved();
     } catch (error) {
-      setApiError(error instanceof Error ? error.message : 'Could not save template.');
+      setApiError(
+        error instanceof Error ? error.message : 'Could not save template.'
+      );
     } finally {
       endCriticalOperation();
       setBusy(false);
@@ -438,7 +514,11 @@ function TemplateEditor({
       const values = parseParameters(sampleValuesText);
       const missing = parameters
         .filter((parameter) => parameter.required)
-        .filter((parameter) => values[parameter.key] === undefined || String(values[parameter.key]).trim() === '')
+        .filter(
+          (parameter) =>
+            values[parameter.key] === undefined ||
+            String(values[parameter.key]).trim() === ''
+        )
         .map((parameter) => parameter.key);
       if (missing.length) {
         setErrors([`Provide sample values for: ${missing.join(', ')}`]);
@@ -479,7 +559,9 @@ function TemplateEditor({
         textBody: renderTemplate(draft.textBody, values),
       });
     } catch (error) {
-      setApiError(error instanceof Error ? error.message : 'Could not render template.');
+      setApiError(
+        error instanceof Error ? error.message : 'Could not render template.'
+      );
     }
   }
 
@@ -491,33 +573,52 @@ function TemplateEditor({
       const values = parseParameters(sampleValuesText);
       const missing = parameters
         .filter((parameter) => parameter.required)
-        .filter((parameter) => values[parameter.key] === undefined || String(values[parameter.key]).trim() === '')
+        .filter(
+          (parameter) =>
+            values[parameter.key] === undefined ||
+            String(values[parameter.key]).trim() === ''
+        )
         .map((parameter) => parameter.key);
       if (missing.length) {
         setErrors([`Provide sample values for: ${missing.join(', ')}`]);
         return;
       }
-      setPreview(await notificationApi.renderTemplate(draft.id, tenantId, values));
+      setPreview(
+        await notificationApi.renderTemplate(draft.id, tenantId, values)
+      );
     } catch (error) {
-      setApiError(error instanceof Error ? error.message : 'Could not render saved template.');
+      setApiError(
+        error instanceof Error
+          ? error.message
+          : 'Could not render saved template.'
+      );
     }
   }
 
-  const smsInfo = draft.channel === 'SMS' ? smsSegmentInfo(draft.textBody) : null;
-  const renderedSmsInfo = preview?.channel === 'SMS' ? smsSegmentInfo(preview.textBody) : null;
+  const smsInfo =
+    draft.channel === 'SMS' ? smsSegmentInfo(draft.textBody) : null;
+  const renderedSmsInfo =
+    preview?.channel === 'SMS' ? smsSegmentInfo(preview.textBody) : null;
 
   return (
     <Modal
       open
       onClose={onClose}
-      title={draft.id ? 'Edit notification template' : 'New notification template'}
+      title={
+        draft.id ? 'Edit notification template' : 'New notification template'
+      }
       size="xl"
     >
       {apiError && <ErrorBanner message={apiError} />}
       {errors.length > 0 && (
-        <div role="alert" className="mb-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">
+        <div
+          role="alert"
+          className="mb-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800"
+        >
           <ul className="list-disc space-y-1 pl-5">
-            {errors.map((error) => <li key={error}>{error}</li>)}
+            {errors.map((error) => (
+              <li key={error}>{error}</li>
+            ))}
           </ul>
         </div>
       )}
@@ -525,11 +626,18 @@ function TemplateEditor({
       <div className="grid gap-4 md:grid-cols-2">
         <label className="block text-sm font-medium text-slate-700 md:col-span-2">
           Template name
-          <input className={`${CONTROL} mt-1`} value={draft.name} onChange={(event) => change('name', event.target.value)} maxLength={120} />
+          <input
+            className={`${CONTROL} mt-1`}
+            value={draft.name}
+            onChange={(event) => change('name', event.target.value)}
+            maxLength={120}
+          />
         </label>
 
         <fieldset className="md:col-span-2">
-          <legend className="mb-2 text-sm font-medium text-slate-700">Channel</legend>
+          <legend className="mb-2 text-sm font-medium text-slate-700">
+            Channel
+          </legend>
           <div className="flex gap-2">
             {(['EMAIL', 'SMS'] as const).map((channel) => (
               <button
@@ -539,7 +647,11 @@ function TemplateEditor({
                 onClick={() => change('channel', channel)}
                 className={`${BUTTON} ${draft.channel === channel ? 'a-btn--primary' : 'a-btn--ghost'}`}
               >
-                {channel === 'EMAIL' ? <Mail className="h-4 w-4" /> : <MessageSquare className="h-4 w-4" />}
+                {channel === 'EMAIL' ? (
+                  <Mail className="h-4 w-4" />
+                ) : (
+                  <MessageSquare className="h-4 w-4" />
+                )}
                 {channelLabel(channel)}
               </button>
             ))}
@@ -549,7 +661,12 @@ function TemplateEditor({
         {draft.channel === 'EMAIL' && (
           <label className="block text-sm font-medium text-slate-700 md:col-span-2">
             Subject
-            <input className={`${CONTROL} mt-1`} value={draft.subject} onChange={(event) => change('subject', event.target.value)} maxLength={300} />
+            <input
+              className={`${CONTROL} mt-1`}
+              value={draft.subject}
+              onChange={(event) => change('subject', event.target.value)}
+              maxLength={300}
+            />
           </label>
         )}
 
@@ -559,7 +676,12 @@ function TemplateEditor({
             className={`${CONTROL} mt-1 font-mono text-xs leading-5`}
             rows={draft.channel === 'EMAIL' ? 12 : 5}
             value={draft.channel === 'EMAIL' ? draft.htmlBody : draft.textBody}
-            onChange={(event) => change(draft.channel === 'EMAIL' ? 'htmlBody' : 'textBody', event.target.value)}
+            onChange={(event) =>
+              change(
+                draft.channel === 'EMAIL' ? 'htmlBody' : 'textBody',
+                event.target.value
+              )
+            }
             spellCheck={draft.channel !== 'EMAIL'}
           />
         </label>
@@ -567,8 +689,19 @@ function TemplateEditor({
         {draft.channel === 'EMAIL' && (
           <label className="block text-sm font-medium text-slate-700 md:col-span-2">
             Plain text fallback
-            <textarea className={`${CONTROL} mt-1`} rows={3} value={draft.textBody} onChange={(event) => change('textBody', event.target.value)} />
-            <button type="button" className="mt-1 text-xs font-semibold text-teal-700 hover:underline" onClick={() => change('textBody', htmlToPlainText(draft.htmlBody))}>
+            <textarea
+              className={`${CONTROL} mt-1`}
+              rows={3}
+              value={draft.textBody}
+              onChange={(event) => change('textBody', event.target.value)}
+            />
+            <button
+              type="button"
+              className="mt-1 text-xs font-semibold text-teal-700 hover:underline"
+              onClick={() =>
+                change('textBody', htmlToPlainText(draft.htmlBody))
+              }
+            >
               Generate from HTML
             </button>
           </label>
@@ -576,42 +709,86 @@ function TemplateEditor({
 
         <label className="block text-sm font-medium text-slate-700">
           Expected parameter keys
-          <textarea className={`${CONTROL} mt-1 font-mono text-xs`} rows={4} value={draft.parameterKeys} onChange={(event) => { change('parameterKeys', event.target.value); setSampleValuesText(sampleJson({ ...draft, parameterKeys: event.target.value })); }} placeholder={'fullName\nreference_no\namount'} />
-          <span className="mt-1 block text-xs font-normal text-slate-500">One key per line or comma-separated. Append ? to mark a key optional.</span>
+          <textarea
+            className={`${CONTROL} mt-1 font-mono text-xs`}
+            rows={4}
+            value={draft.parameterKeys}
+            onChange={(event) => {
+              change('parameterKeys', event.target.value);
+              setSampleValuesText(
+                sampleJson({ ...draft, parameterKeys: event.target.value })
+              );
+            }}
+            placeholder={'fullName\nreference_no\namount'}
+          />
+          <span className="mt-1 block text-xs font-normal text-slate-500">
+            One key per line or comma-separated. Append ? to mark a key
+            optional.
+          </span>
         </label>
 
         <label className="block text-sm font-medium text-slate-700">
           Sample values (JSON)
-          <textarea className={`${CONTROL} mt-1 font-mono text-xs`} rows={4} value={sampleValuesText} onChange={(event) => setSampleValuesText(event.target.value)} spellCheck={false} />
+          <textarea
+            className={`${CONTROL} mt-1 font-mono text-xs`}
+            rows={4}
+            value={sampleValuesText}
+            onChange={(event) => setSampleValuesText(event.target.value)}
+            spellCheck={false}
+          />
         </label>
 
         <label className="block text-sm font-medium text-slate-700">
           Status
-          <select className={`${CONTROL} mt-1`} value={draft.status} onChange={(event) => change('status', event.target.value as TemplateDraft['status'])}>
+          <select
+            className={`${CONTROL} mt-1`}
+            value={draft.status}
+            onChange={(event) =>
+              change('status', event.target.value as TemplateDraft['status'])
+            }
+          >
             <option value="draft">Draft</option>
             <option value="active">Active</option>
           </select>
         </label>
         {smsInfo && (
           <p className="self-end pb-2 text-xs text-slate-500">
-            {smsInfo.chars} characters · {smsInfo.units} GSM units · {smsInfo.segments} SMS segment{smsInfo.segments === 1 ? '' : 's'}{smsInfo.unicode ? ' (Unicode)' : ' (GSM-7)'}
+            {smsInfo.chars} characters · {smsInfo.units} GSM units ·{' '}
+            {smsInfo.segments} SMS segment{smsInfo.segments === 1 ? '' : 's'}
+            {smsInfo.unicode ? ' (Unicode)' : ' (GSM-7)'}
           </p>
         )}
 
         {preview && (
-          <section className="space-y-3 rounded-lg border border-slate-200 bg-slate-50 p-4 md:col-span-2" aria-label="Rendered preview">
-            <h3 className="text-sm font-semibold text-slate-800">Rendered preview</h3>
+          <section
+            className="space-y-3 rounded-lg border border-slate-200 bg-slate-50 p-4 md:col-span-2"
+            aria-label="Rendered preview"
+          >
+            <h3 className="text-sm font-semibold text-slate-800">
+              Rendered preview
+            </h3>
             {preview.channel === 'EMAIL' && (
               <>
-                <p className="rounded-md border border-slate-200 bg-white p-2 text-sm"><span className="text-slate-500">Subject:</span> {preview.subject}</p>
-                <EmailPreview html={preview.htmlBody ?? ''} title="Rendered email preview" />
-                <pre className="max-h-36 overflow-auto whitespace-pre-wrap rounded-md border border-slate-200 bg-white p-3 text-xs">{preview.textBody}</pre>
+                <p className="rounded-md border border-slate-200 bg-white p-2 text-sm">
+                  <span className="text-slate-500">Subject:</span>{' '}
+                  {preview.subject}
+                </p>
+                <EmailPreview
+                  html={preview.htmlBody ?? ''}
+                  title="Rendered email preview"
+                />
+                <pre className="max-h-36 overflow-auto whitespace-pre-wrap rounded-md border border-slate-200 bg-white p-3 text-xs">
+                  {preview.textBody}
+                </pre>
               </>
             )}
             {preview.channel === 'SMS' && (
               <div className="max-w-sm rounded-lg border border-slate-200 bg-white p-3 text-sm">
                 <p className="whitespace-pre-wrap">{preview.textBody}</p>
-                <p className="mt-2 text-right text-xs text-slate-500">{renderedSmsInfo?.segments ?? 0} segment{renderedSmsInfo?.segments === 1 ? '' : 's'}</p>
+                <p className="mt-2 text-right text-xs text-slate-500">
+                  {renderedSmsInfo?.segments ?? 0} segment
+                  {renderedSmsInfo?.segments === 1 ? '' : 's'}
+                </p>
               </div>
             )}
           </section>
@@ -619,17 +796,30 @@ function TemplateEditor({
       </div>
 
       <div className="mt-6 flex flex-wrap justify-end gap-2 border-t border-slate-100 pt-4">
-        <button className={`${BUTTON} a-btn--ghost`} onClick={onClose}>Cancel</button>
-        <button className={`${BUTTON} border border-teal-700 text-teal-800 hover:bg-teal-50`} onClick={() => void renderPreview()}>
+        <button className={`${BUTTON} a-btn--ghost`} onClick={onClose}>
+          Cancel
+        </button>
+        <button
+          className={`${BUTTON} border border-teal-700 text-teal-800 hover:bg-teal-50`}
+          onClick={() => void renderPreview()}
+        >
           <Eye className="h-4 w-4" aria-hidden="true" /> Preview
         </button>
         {draft.id && draft.status === 'active' && (
-          <button className={`${BUTTON} border border-teal-700 text-teal-800 hover:bg-teal-50`} onClick={() => void renderSavedTemplate()}>
+          <button
+            className={`${BUTTON} border border-teal-700 text-teal-800 hover:bg-teal-50`}
+            onClick={() => void renderSavedTemplate()}
+          >
             Render saved version
           </button>
         )}
-        <button className={`${BUTTON} a-btn--primary`} onClick={() => void save()} disabled={busy}>
-          <Save className="h-4 w-4" aria-hidden="true" /> {busy ? 'Saving…' : 'Save template'}
+        <button
+          className={`${BUTTON} a-btn--primary`}
+          onClick={() => void save()}
+          disabled={busy}
+        >
+          <Save className="h-4 w-4" aria-hidden="true" />{' '}
+          {busy ? 'Saving…' : 'Save template'}
         </button>
       </div>
     </Modal>
