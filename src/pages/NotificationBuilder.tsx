@@ -7,7 +7,12 @@ import {
   Trash2,
   Eye,
   Save,
+  Layers,
+  SlidersHorizontal,
+  Clock3,
+  FileText,
 } from 'lucide-react';
+import '../styles/notificationBuilder.css';
 import { useSession } from '../context/useSession';
 import {
   beginCriticalOperation,
@@ -130,8 +135,14 @@ function EmailPreview({ html, title }: { html: string; title: string }) {
       title={title}
       sandbox=""
       srcDoc={srcDoc}
-      className="h-80 w-full rounded-lg border border-slate-200 bg-white"
+      className="nb-frame"
     />
+  );
+}
+
+function StatusPill({ status }: { status: NotificationTemplate['status'] }) {
+  return (
+    <span className={`nb-status nb-status--${status}`}>{status}</span>
   );
 }
 
@@ -224,10 +235,19 @@ export default function NotificationBuilder() {
 
   return (
     <div className="a-page">
-      <div className="a-toolbar">
-        {loadError && (
-          <ErrorBanner message={loadError} onRetry={() => void refresh()} />
-        )}
+      <div className="nb-toolbar">
+        <div className="nb-summary">
+          <span className="nb-summary-icon">
+            <Layers aria-hidden="true" />
+          </span>
+          <div>
+            <h2>Notification templates</h2>
+            <p>
+              {templates.length} template{templates.length === 1 ? '' : 's'} in
+              this organisation
+            </p>
+          </div>
+        </div>
         <button
           className={`${BUTTON} a-btn--primary`}
           onClick={() => {
@@ -245,10 +265,14 @@ export default function NotificationBuilder() {
         </button>
       </div>
 
+      {loadError && (
+        <ErrorBanner message={loadError} onRetry={() => void refresh()} />
+      )}
+
       {loading ? (
         <Spinner />
       ) : templates.length === 0 ? (
-        <div className="rounded-xl border border-slate-200 bg-white">
+        <div className="nb-empty">
           <EmptyState
             icon={<Mail className="h-5 w-5" aria-hidden="true" />}
             title="No templates yet"
@@ -256,88 +280,89 @@ export default function NotificationBuilder() {
           />
         </div>
       ) : (
-        <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
-          <ul className="divide-y divide-slate-100">
-            {templates.map((template) => (
-              <li
-                key={template.id}
-                className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:justify-between"
+        <div className="nb-list">
+          {templates.map((template) => (
+            <article key={template.id} className="nb-item">
+              <span
+                className={`nb-channel nb-channel--${
+                  template.channel === 'EMAIL' ? 'email' : 'sms'
+                }`}
               >
-                <div className="flex min-w-0 items-start gap-3">
-                  <span className="mt-0.5 rounded-lg bg-teal-50 p-2 text-teal-700">
-                    {template.channel === 'EMAIL' ? (
-                      <Mail className="h-4 w-4" aria-hidden="true" />
-                    ) : (
-                      <MessageSquare className="h-4 w-4" aria-hidden="true" />
-                    )}
+                {template.channel === 'EMAIL' ? (
+                  <Mail aria-hidden="true" />
+                ) : (
+                  <MessageSquare aria-hidden="true" />
+                )}
+              </span>
+              <div className="nb-item-body">
+                <div className="nb-item-title">
+                  <h2>{template.name}</h2>
+                  <StatusPill status={template.status} />
+                </div>
+                <p className="nb-meta">
+                  <span>{channelLabel(template.channel)}</span>
+                  <span className="nb-meta-dot" />
+                  <span>
+                    {template.parameters.length} parameter
+                    {template.parameters.length === 1 ? '' : 's'}
                   </span>
-                  <div className="min-w-0">
-                    <h2 className="truncate text-sm font-semibold text-slate-900">
-                      {template.name}
-                    </h2>
-                    <p className="mt-1 text-xs text-slate-500">
-                      {channelLabel(template.channel)} · {template.status} ·{' '}
-                      {template.parameters.length} parameter
-                      {template.parameters.length === 1 ? '' : 's'} · Updated{' '}
-                      {formatDate(template.updatedAt)}
-                    </p>
-                    <p className="mt-1 truncate font-mono text-xs text-slate-500">
-                      {template.parameters
-                        .map((parameter) => `{{${parameter.key}}}`)
-                        .join('  ') || 'No dynamic parameters'}
-                    </p>
-                  </div>
-                </div>
-                <div className="flex shrink-0 gap-2 sm:pl-4">
-                  <button
-                    className={`${BUTTON} a-btn--ghost`}
-                    onClick={() => void viewTemplate(template)}
-                  >
-                    <Eye className="h-3.5 w-3.5" aria-hidden="true" /> View
-                  </button>
-                  <button
-                    className={`${BUTTON} a-btn--ghost`}
-                    onClick={() => {
-                      if (
-                        !permissionGuard.guard(
-                          'notificationTemplates',
-                          'edit',
-                          {
-                            message: 'edit notification templates',
-                          }
-                        )
-                      ) {
-                        return;
-                      }
-                      setEditing(draftFromTemplate(template));
-                    }}
-                  >
-                    <Pencil className="h-3.5 w-3.5" aria-hidden="true" /> Edit
-                  </button>
-                  <button
-                    className={`${BUTTON} a-btn--danger`}
-                    onClick={() => {
-                      if (
-                        !permissionGuard.guard(
-                          'notificationTemplates',
-                          'delete',
-                          {
-                            message: 'delete notification templates',
-                          }
-                        )
-                      ) {
-                        return;
-                      }
-                      setDeleting(template);
-                    }}
-                    aria-label={`Delete ${template.name}`}
-                  >
-                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" /> Delete
-                  </button>
-                </div>
-              </li>
-            ))}
-          </ul>
+                  <span className="nb-meta-dot" />
+                  <span>Updated {formatDate(template.updatedAt)}</span>
+                </p>
+                <p className="nb-keys">
+                  {template.parameters.map((p) => `{{${p.key}}}`).join('  ') ||
+                    'No dynamic parameters'}
+                </p>
+              </div>
+              <div className="nb-actions">
+                <button
+                  className={`${BUTTON} a-btn--ghost`}
+                  onClick={() => void viewTemplate(template)}
+                >
+                  <Eye className="h-3.5 w-3.5" aria-hidden="true" /> View
+                </button>
+                <button
+                  className={`${BUTTON} a-btn--ghost`}
+                  onClick={() => {
+                    if (
+                      !permissionGuard.guard(
+                        'notificationTemplates',
+                        'edit',
+                        {
+                          message: 'edit notification templates',
+                        }
+                      )
+                    ) {
+                      return;
+                    }
+                    setEditing(draftFromTemplate(template));
+                  }}
+                >
+                  <Pencil className="h-3.5 w-3.5" aria-hidden="true" /> Edit
+                </button>
+                <button
+                  className={`${BUTTON} a-btn--danger`}
+                  onClick={() => {
+                    if (
+                      !permissionGuard.guard(
+                        'notificationTemplates',
+                        'delete',
+                        {
+                          message: 'delete notification templates',
+                        }
+                      )
+                    ) {
+                      return;
+                    }
+                    setDeleting(template);
+                  }}
+                  aria-label={`Delete ${template.name}`}
+                >
+                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" /> Delete
+                </button>
+              </div>
+            </article>
+          ))}
         </div>
       )}
 
@@ -359,48 +384,62 @@ export default function NotificationBuilder() {
           title={viewing.name}
           size="xl"
         >
-          <div className="space-y-4">
-            <p className="text-sm text-slate-500">
-              {channelLabel(viewing.channel)} · {viewing.status} · Updated{' '}
-              {formatDate(viewing.updatedAt)}
+          <div className="nb-view">
+            <p className="nb-view-meta">
+              <span>{channelLabel(viewing.channel)}</span>
+              <span className="nb-meta-dot" />
+              <StatusPill status={viewing.status} />
+              <span className="nb-meta-dot" />
+              <span>Updated {formatDate(viewing.updatedAt)}</span>
             </p>
-            {viewing.channel === 'EMAIL' ? (
+            {viewing.channel === 'EMAIL' && (
               <>
-                <p className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm">
-                  <span className="font-medium text-slate-600">Subject:</span>{' '}
-                  {viewing.subject}
+                <p className="nb-subject-line">
+                  <strong>Subject</strong> {viewing.subject}
                 </p>
                 <EmailPreview
                   html={viewing.htmlBody ?? ''}
                   title="Email template preview"
                 />
-                <pre className="max-h-40 overflow-auto whitespace-pre-wrap rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs">
-                  {viewing.textBody}
-                </pre>
               </>
-            ) : (
-              <div className="max-w-sm whitespace-pre-wrap rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm">
-                {viewing.textBody}
+            )}
+            {viewing.channel === 'SMS' && (
+              <div className="nb-sms">
+                <p className="nb-plain">{viewing.textBody}</p>
+                <p className="nb-sms-meta">
+                  {smsSegmentInfo(viewing.textBody).segments} segment
+                  {smsSegmentInfo(viewing.textBody).segments === 1 ? '' : 's'}
+                </p>
+              </div>
+            )}
+            {viewing.channel === 'EMAIL' && (
+              <div>
+                <p className="nb-section-title" style={{ marginBottom: 8 }}>
+                  <FileText aria-hidden="true" /> Plain text fallback
+                </p>
+                <pre className="nb-pre">{viewing.textBody}</pre>
               </div>
             )}
             <div>
-              <h3 className="mb-2 text-sm font-semibold text-slate-800">
-                Parameters
-              </h3>
+              <p className="nb-section-title" style={{ marginBottom: 8 }}>
+                <SlidersHorizontal aria-hidden="true" /> Parameters
+              </p>
               {viewing.parameters.length ? (
-                <ul className="flex flex-wrap gap-2">
+                <ul className="nb-chips" style={{ listStyle: 'none' }}>
                   {viewing.parameters.map((parameter) => (
                     <li
                       key={parameter.key}
-                      className="rounded-md bg-slate-100 px-2 py-1 font-mono text-xs text-slate-700"
+                      className={`nb-chip${
+                        parameter.required ? '' : ' nb-chip--optional'
+                      }`}
                     >
-                      {`{{${parameter.key}}}`}{' '}
-                      {parameter.required ? '(required)' : '(optional)'}
+                      {`{{${parameter.key}}}`}
+                      {parameter.required ? '' : ' · optional'}
                     </li>
                   ))}
                 </ul>
               ) : (
-                <p className="text-sm text-slate-500">No dynamic parameters.</p>
+                <p className="nb-hint">No dynamic parameters.</p>
               )}
             </div>
             <div className="flex justify-end border-t border-slate-100 pt-4">
@@ -507,21 +546,26 @@ function TemplateEditor({
     }
   }
 
+  function checkMissingValues(values: Record<string, unknown>): string[] {
+    const missing = parameters
+      .filter((parameter) => parameter.required)
+      .filter(
+        (parameter) =>
+          values[parameter.key] === undefined ||
+          String(values[parameter.key]).trim() === ''
+      )
+      .map((parameter) => parameter.key);
+    return missing.length ? [`Provide sample values for: ${missing.join(', ')}`] : [];
+  }
+
   async function renderPreview() {
     setApiError('');
     setErrors([]);
     try {
       const values = parseParameters(sampleValuesText);
-      const missing = parameters
-        .filter((parameter) => parameter.required)
-        .filter(
-          (parameter) =>
-            values[parameter.key] === undefined ||
-            String(values[parameter.key]).trim() === ''
-        )
-        .map((parameter) => parameter.key);
-      if (missing.length) {
-        setErrors([`Provide sample values for: ${missing.join(', ')}`]);
+      const missingErrors = checkMissingValues(values);
+      if (missingErrors.length) {
+        setErrors(missingErrors);
         return;
       }
 
@@ -571,20 +615,18 @@ function TemplateEditor({
     setErrors([]);
     try {
       const values = parseParameters(sampleValuesText);
-      const missing = parameters
-        .filter((parameter) => parameter.required)
-        .filter(
-          (parameter) =>
-            values[parameter.key] === undefined ||
-            String(values[parameter.key]).trim() === ''
-        )
-        .map((parameter) => parameter.key);
-      if (missing.length) {
-        setErrors([`Provide sample values for: ${missing.join(', ')}`]);
+      const missingErrors = checkMissingValues(values);
+      if (missingErrors.length) {
+        setErrors(missingErrors);
         return;
       }
       setPreview(
-        await notificationApi.renderTemplate(draft.id, tenantId, values)
+        await notificationApi.renderTemplate(
+          draft.id,
+          tenantId,
+          values,
+          draft.channel
+        )
       );
     } catch (error) {
       setApiError(
@@ -604,223 +646,276 @@ function TemplateEditor({
     <Modal
       open
       onClose={onClose}
-      title={
-        draft.id ? 'Edit notification template' : 'New notification template'
-      }
+      title={draft.id ? 'Edit notification template' : 'New notification template'}
       size="xl"
+      flush
     >
-      {apiError && <ErrorBanner message={apiError} />}
-      {errors.length > 0 && (
-        <div
-          role="alert"
-          className="mb-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800"
-        >
-          <ul className="list-disc space-y-1 pl-5">
-            {errors.map((error) => (
-              <li key={error}>{error}</li>
-            ))}
-          </ul>
-        </div>
-      )}
-
-      <div className="grid gap-4 md:grid-cols-2">
-        <label className="block text-sm font-medium text-slate-700 md:col-span-2">
-          Template name
-          <input
-            className={`${CONTROL} mt-1`}
-            value={draft.name}
-            onChange={(event) => change('name', event.target.value)}
-            maxLength={120}
-          />
-        </label>
-
-        <fieldset className="md:col-span-2">
-          <legend className="mb-2 text-sm font-medium text-slate-700">
-            Channel
-          </legend>
-          <div className="flex gap-2">
-            {(['EMAIL', 'SMS'] as const).map((channel) => (
-              <button
-                key={channel}
-                type="button"
-                aria-pressed={draft.channel === channel}
-                onClick={() => change('channel', channel)}
-                className={`${BUTTON} ${draft.channel === channel ? 'a-btn--primary' : 'a-btn--ghost'}`}
-              >
-                {channel === 'EMAIL' ? (
-                  <Mail className="h-4 w-4" />
-                ) : (
-                  <MessageSquare className="h-4 w-4" />
-                )}
-                {channelLabel(channel)}
-              </button>
-            ))}
+      <div className="nb-modal">
+        {apiError && <ErrorBanner message={apiError} />}
+        {errors.length > 0 && (
+          <div
+            role="alert"
+            className="mb-1 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800"
+          >
+            <ul className="list-disc space-y-1 pl-5">
+              {errors.map((error) => (
+                <li key={error}>{error}</li>
+              ))}
+            </ul>
           </div>
-        </fieldset>
-
-        {draft.channel === 'EMAIL' && (
-          <label className="block text-sm font-medium text-slate-700 md:col-span-2">
-            Subject
-            <input
-              className={`${CONTROL} mt-1`}
-              value={draft.subject}
-              onChange={(event) => change('subject', event.target.value)}
-              maxLength={300}
-            />
-          </label>
         )}
 
-        <label className="block text-sm font-medium text-slate-700 md:col-span-2">
-          {draft.channel === 'EMAIL' ? 'HTML body' : 'SMS body'}
-          <textarea
-            className={`${CONTROL} mt-1 font-mono text-xs leading-5`}
-            rows={draft.channel === 'EMAIL' ? 12 : 5}
-            value={draft.channel === 'EMAIL' ? draft.htmlBody : draft.textBody}
-            onChange={(event) =>
-              change(
-                draft.channel === 'EMAIL' ? 'htmlBody' : 'textBody',
-                event.target.value
-              )
-            }
-            spellCheck={draft.channel !== 'EMAIL'}
-          />
-        </label>
-
-        {draft.channel === 'EMAIL' && (
-          <label className="block text-sm font-medium text-slate-700 md:col-span-2">
-            Plain text fallback
-            <textarea
-              className={`${CONTROL} mt-1`}
-              rows={3}
-              value={draft.textBody}
-              onChange={(event) => change('textBody', event.target.value)}
-            />
-            <button
-              type="button"
-              className="mt-1 text-xs font-semibold text-teal-700 hover:underline"
-              onClick={() =>
-                change('textBody', htmlToPlainText(draft.htmlBody))
-              }
-            >
-              Generate from HTML
-            </button>
-          </label>
-        )}
-
-        <label className="block text-sm font-medium text-slate-700">
-          Expected parameter keys
-          <textarea
-            className={`${CONTROL} mt-1 font-mono text-xs`}
-            rows={4}
-            value={draft.parameterKeys}
-            onChange={(event) => {
-              change('parameterKeys', event.target.value);
-              setSampleValuesText(
-                sampleJson({ ...draft, parameterKeys: event.target.value })
-              );
-            }}
-            placeholder={'fullName\nreference_no\namount'}
-          />
-          <span className="mt-1 block text-xs font-normal text-slate-500">
-            One key per line or comma-separated. Append ? to mark a key
-            optional.
-          </span>
-        </label>
-
-        <label className="block text-sm font-medium text-slate-700">
-          Sample values (JSON)
-          <textarea
-            className={`${CONTROL} mt-1 font-mono text-xs`}
-            rows={4}
-            value={sampleValuesText}
-            onChange={(event) => setSampleValuesText(event.target.value)}
-            spellCheck={false}
-          />
-        </label>
-
-        <label className="block text-sm font-medium text-slate-700">
-          Status
-          <select
-            className={`${CONTROL} mt-1`}
-            value={draft.status}
-            onChange={(event) =>
-              change('status', event.target.value as TemplateDraft['status'])
-            }
-          >
-            <option value="draft">Draft</option>
-            <option value="active">Active</option>
-          </select>
-        </label>
-        {smsInfo && (
-          <p className="self-end pb-2 text-xs text-slate-500">
-            {smsInfo.chars} characters · {smsInfo.units} GSM units ·{' '}
-            {smsInfo.segments} SMS segment{smsInfo.segments === 1 ? '' : 's'}
-            {smsInfo.unicode ? ' (Unicode)' : ' (GSM-7)'}
+        <div className="nb-section">
+          <p className="nb-section-title">
+            <Layers aria-hidden="true" /> Identity
           </p>
-        )}
+          <div className="nb-grid nb-grid--2">
+            <label className="nb-field">
+              <span>Template name</span>
+              <input
+                className={CONTROL}
+                value={draft.name}
+                onChange={(event) => change('name', event.target.value)}
+                maxLength={120}
+              />
+            </label>
+            <label className="nb-field">
+              <span>Status</span>
+              <select
+                className={CONTROL}
+                value={draft.status}
+                onChange={(event) =>
+                  change('status', event.target.value as TemplateDraft['status'])
+                }
+              >
+                <option value="draft">Draft — hidden from delivery</option>
+                <option value="active">Active — usable by services</option>
+              </select>
+            </label>
+          </div>
+          <div className="nb-grid">
+            <div className="nb-field">
+              <span>Channel</span>
+              <div className="nb-segment" role="group" aria-label="Channel">
+                {(['EMAIL', 'SMS'] as const).map((channel) => (
+                  <button
+                    key={channel}
+                    type="button"
+                    aria-pressed={draft.channel === channel}
+                    onClick={() => change('channel', channel)}
+                    className="nb-seg-btn"
+                  >
+                    {channel === 'EMAIL' ? (
+                      <Mail aria-hidden="true" />
+                    ) : (
+                      <MessageSquare aria-hidden="true" />
+                    )}
+                    {channelLabel(channel)}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
 
-        {preview && (
-          <section
-            className="space-y-3 rounded-lg border border-slate-200 bg-slate-50 p-4 md:col-span-2"
-            aria-label="Rendered preview"
-          >
-            <h3 className="text-sm font-semibold text-slate-800">
-              Rendered preview
-            </h3>
-            {preview.channel === 'EMAIL' && (
-              <>
-                <p className="rounded-md border border-slate-200 bg-white p-2 text-sm">
-                  <span className="text-slate-500">Subject:</span>{' '}
-                  {preview.subject}
-                </p>
-                <EmailPreview
-                  html={preview.htmlBody ?? ''}
-                  title="Rendered email preview"
+        <div className="nb-split">
+          <div className="nb-section">
+            <p className="nb-section-title">
+              <FileText aria-hidden="true" /> Content
+            </p>
+            {draft.channel === 'EMAIL' && (
+              <label className="nb-field">
+                <span>Subject</span>
+                <input
+                  className={CONTROL}
+                  value={draft.subject}
+                  onChange={(event) => change('subject', event.target.value)}
+                  maxLength={300}
                 />
-                <pre className="max-h-36 overflow-auto whitespace-pre-wrap rounded-md border border-slate-200 bg-white p-3 text-xs">
-                  {preview.textBody}
-                </pre>
-              </>
+              </label>
             )}
-            {preview.channel === 'SMS' && (
-              <div className="max-w-sm rounded-lg border border-slate-200 bg-white p-3 text-sm">
-                <p className="whitespace-pre-wrap">{preview.textBody}</p>
-                <p className="mt-2 text-right text-xs text-slate-500">
-                  {renderedSmsInfo?.segments ?? 0} segment
-                  {renderedSmsInfo?.segments === 1 ? '' : 's'}
+            <label className="nb-field">
+              <span>{draft.channel === 'EMAIL' ? 'HTML body' : 'SMS body'}</span>
+              <textarea
+                className={`${CONTROL} nb-code`}
+                rows={draft.channel === 'EMAIL' ? 10 : 5}
+                value={
+                  draft.channel === 'EMAIL' ? draft.htmlBody : draft.textBody
+                }
+                onChange={(event) =>
+                  change(
+                    draft.channel === 'EMAIL' ? 'htmlBody' : 'textBody',
+                    event.target.value
+                  )
+                }
+                spellCheck={draft.channel !== 'EMAIL'}
+              />
+            </label>
+            {draft.channel === 'EMAIL' && (
+              <label className="nb-field">
+                <span>
+                  Plain text fallback{' '}
+                  <span className="nb-hint">
+                    used when the client cannot render HTML
+                  </span>
+                </span>
+                <textarea
+                  className={CONTROL}
+                  rows={3}
+                  value={draft.textBody}
+                  onChange={(event) => change('textBody', event.target.value)}
+                />
+                <button
+                  type="button"
+                  className="nb-link"
+                  onClick={() =>
+                    change('textBody', htmlToPlainText(draft.htmlBody))
+                  }
+                >
+                  Generate from HTML
+                </button>
+              </label>
+            )}
+            {smsInfo && (
+              <p className="nb-hint">
+                {smsInfo.chars} characters · {smsInfo.units} GSM units ·{' '}
+                {smsInfo.segments} SMS segment{smsInfo.segments === 1 ? '' : 's'}{' '}
+                · {smsInfo.unicode ? 'Unicode' : 'GSM-7'}
+              </p>
+            )}
+          </div>
+
+          <div className="nb-section">
+            <p className="nb-section-title">
+              <SlidersHorizontal aria-hidden="true" /> Preview
+            </p>
+            {preview ? (
+              <div className="nb-grid">
+                {preview.channel === 'EMAIL' && (
+                  <>
+                    <p className="nb-subject-line">
+                      <strong>Subject</strong> {preview.subject}
+                    </p>
+                    <EmailPreview
+                      html={preview.htmlBody ?? ''}
+                      title="Rendered email preview"
+                    />
+                    <pre className="nb-pre" style={{ maxHeight: 120 }}>
+                      {preview.textBody}
+                    </pre>
+                  </>
+                )}
+                {preview.channel === 'SMS' && (
+                  <div className="nb-sms">
+                    <p className="nb-plain">{preview.textBody}</p>
+                    <p className="nb-sms-meta">
+                      {renderedSmsInfo?.segments ?? 0} segment
+                      {renderedSmsInfo?.segments === 1 ? '' : 's'}
+                    </p>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="nb-empty-preview">
+                <p className="nb-hint">
+                  Add parameter keys and sample values, then press Preview to
+                  render the {draft.channel === 'EMAIL' ? 'email' : 'message'}{' '}
+                  exactly as recipients will receive it.
                 </p>
               </div>
             )}
-          </section>
-        )}
-      </div>
+          </div>
+        </div>
 
-      <div className="mt-6 flex flex-wrap justify-end gap-2 border-t border-slate-100 pt-4">
-        <button className={`${BUTTON} a-btn--ghost`} onClick={onClose}>
-          Cancel
-        </button>
-        <button
-          className={`${BUTTON} border border-teal-700 text-teal-800 hover:bg-teal-50`}
-          onClick={() => void renderPreview()}
-        >
-          <Eye className="h-4 w-4" aria-hidden="true" /> Preview
-        </button>
-        {draft.id && draft.status === 'active' && (
-          <button
-            className={`${BUTTON} border border-teal-700 text-teal-800 hover:bg-teal-50`}
-            onClick={() => void renderSavedTemplate()}
-          >
-            Render saved version
+        <div className="nb-section">
+          <p className="nb-section-title">
+            <SlidersHorizontal aria-hidden="true" /> Dynamic parameters
+          </p>
+          <div className="nb-grid nb-grid--2">
+            <label className="nb-field">
+              <span>
+                Expected keys{' '}
+                <span className="nb-hint">
+                  one per line · append ? for optional
+                </span>
+              </span>
+              <textarea
+                className={`${CONTROL} nb-code`}
+                rows={5}
+                value={draft.parameterKeys}
+                onChange={(event) => {
+                  change('parameterKeys', event.target.value);
+                  setSampleValuesText(
+                    sampleJson({ ...draft, parameterKeys: event.target.value })
+                  );
+                }}
+                placeholder={'fullName\nreference\namount'}
+              />
+            </label>
+            <label className="nb-field">
+              <span>
+                Sample values{' '}
+                <span className="nb-hint">JSON, used for preview only</span>
+              </span>
+              <textarea
+                className={`${CONTROL} nb-code`}
+                rows={5}
+                value={sampleValuesText}
+                onChange={(event) => setSampleValuesText(event.target.value)}
+                spellCheck={false}
+              />
+            </label>
+          </div>
+          {parameters.length > 0 && (
+            <ul className="nb-chips" style={{ listStyle: 'none', margin: 0, padding: 0 }}>
+              {parameters.map((parameter) => (
+                <li
+                  key={parameter.key}
+                  className={`nb-chip${
+                    parameter.required ? '' : ' nb-chip--optional'
+                  }`}
+                >
+                  {`{{${parameter.key}}}`}
+                  {parameter.required ? '' : ' · optional'}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+
+        <div className="nb-footer">
+          <div className="nb-footer-info">
+            <Clock3 aria-hidden="true" style={{ width: 13, height: 13 }} />
+            {draft.channel === 'SMS' && smsInfo
+              ? `${smsInfo.segments} segment${smsInfo.segments === 1 ? '' : 's'}`
+              : 'EMAIL template'}
+          </div>
+          <button className={`${BUTTON} a-btn--ghost`} onClick={onClose}>
+            Cancel
           </button>
-        )}
-        <button
-          className={`${BUTTON} a-btn--primary`}
-          onClick={() => void save()}
-          disabled={busy}
-        >
-          <Save className="h-4 w-4" aria-hidden="true" />{' '}
-          {busy ? 'Saving…' : 'Save template'}
-        </button>
+          <button
+            className={`${BUTTON} a-btn--ghost`}
+            onClick={() => void renderPreview()}
+          >
+            <Eye className="h-4 w-4" aria-hidden="true" /> Preview
+          </button>
+          {draft.id && draft.status === 'active' && (
+            <button
+              className={`${BUTTON} a-btn--ghost`}
+              onClick={() => void renderSavedTemplate()}
+            >
+              Render saved
+            </button>
+          )}
+          <button
+            className={`${BUTTON} a-btn--primary`}
+            onClick={() => void save()}
+            disabled={busy}
+          >
+            <Save className="h-4 w-4" aria-hidden="true" />{' '}
+            {busy ? 'Saving…' : 'Save template'}
+          </button>
+        </div>
       </div>
     </Modal>
   );

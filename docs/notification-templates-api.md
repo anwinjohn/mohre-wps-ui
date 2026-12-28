@@ -53,6 +53,12 @@ human-readable `message` and stable machine-readable `code`.
 
 ## Render request and response
 
+The render request uses one generic envelope for both channels: the template
+ID (also echoed in the body), the channel, and the parameters. The response
+keeps the same envelope keys for both channels — for SMS, `subject` and
+`htmlBody` are absent (or `null`), so consumers must treat both fields as
+optional and render only `textBody`.
+
 ```http
 POST /notifications/templates/tmpl_01J.../render
 Content-Type: application/json
@@ -80,15 +86,63 @@ Content-Type: application/json
 }
 ```
 
+### SMS render sample
+
+```json
+{
+  "id": "tmpl_01J...",
+  "channel": "SMS",
+  "parameters": {
+    "fullName": "John Doe",
+    "reference": "WPS-2026-A8F92K",
+    "amount": "AED 1,250.00"
+  }
+}
+```
+
+```json
+{
+  "templateId": "tmpl_01J...",
+  "channel": "SMS",
+  "subject": null,
+  "htmlBody": null,
+  "textBody": "Hello John Doe, your transfer WPS-2026-A8F92K for AED 1,250.00 is complete."
+}
+```
+
+SMS responses may omit `subject`/`htmlBody` entirely or return them as `null`
+or `""`; all three are accepted. The frontend also tolerates a `body`/`Body`
+alias for the HTML body and `template_id` for the ID, so the backend can pick
+its natural naming without breaking the UI.
+
 The backend should fetch the template by its ID
 require `status=active`, validate the parameter object against the template's
 metadata, reject missing required values and unknown parameter keys with `422`,
 and replace omitted optional values with an empty string. Unknown IDs return
-`404`; inactive templates return `409`. Values inserted into `htmlBody` must
-be HTML-escaped (`&`, `<`, `>`, `"`, and `'`) before substitution. Subject and
-plain-text/SMS bodies use plain text interpolation. Do not evaluate template
-expressions, code, or arbitrary filters. The backend must validate or sanitize
-stored email markup on write as well as escape all render values.
+`404`; inactive templates return `409`. A `channel` in the body that disagrees
+with the stored template's channel returns `409` as well. Values inserted into
+`htmlBody` must be HTML-escaped (`&`, `<`, `>`, `"`, and `'`) before
+substitution. Subject and plain-text/SMS bodies use plain text interpolation.
+Do not evaluate template expressions, code, or arbitrary filters. The backend
+must validate or sanitize stored email markup on write as well as escape all
+render values.
+
+## Front-end and back-end wiring
+
+| Front-end call (`notificationBuilderApi.ts`) | HTTP request |
+| ------------------------------------------- | ------------ |
+| `notificationApi.listTemplates(tenantId)`   | `GET /notifications/templates?tenantId={tenant_id}` with `X-Tenant-Id` header |
+| `notificationApi.getTemplate(id, tenantId)` | `GET /notifications/templates/{template_id}` with `X-Tenant-Id` header |
+| `notificationApi.createTemplate(input)`     | `POST /notifications/templates` — full template body |
+| `notificationApi.updateTemplate(id, input)` | `PUT /notifications/templates/{template_id}` — full template body |
+| `notificationApi.deleteTemplate(id, tenantId)` | `DELETE /notifications/templates/{template_id}` with `X-Tenant-Id` header |
+| `notificationApi.renderTemplate(id, tenantId, parameters, channel)` | `POST /notifications/templates/{template_id}/render` — body `{id, channel, parameters}` |
+
+Every request goes through the shared encrypted `apiClient`, so the backend
+receives the standard auth/tenant context plus the `X-Tenant-Id` header. The
+render body echoes `id` and `channel` so the backend validates the complete
+payload; the ID in the URL remains the source of truth, and a body `channel`
+that disagrees with the stored template is a `409`.
 
 The editor's Preview action renders the unsaved draft locally in a sandboxed
 iframe. “Render saved version” calls the server endpoint above, so integrations

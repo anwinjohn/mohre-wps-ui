@@ -41,6 +41,28 @@ function tenantOptions(tenantId: string) {
   return { headers: { 'X-Tenant-Id': tenantId } };
 }
 
+type RawRenderedTemplate = Record<string, unknown>;
+
+/** Accept the documented shape plus common alias spellings; SMS may omit subject. */
+function normalizeRendered(raw: RawRenderedTemplate): RenderedNotificationTemplate {
+  const read = (...keys: string[]): string | undefined => {
+    for (const key of keys) {
+      const value = raw[key];
+      if (typeof value === 'string' && value.length > 0) return value;
+    }
+    return undefined;
+  };
+  return {
+    templateId:
+      read('templateId', 'template_id', 'id') ?? '',
+    channel:
+      (read('channel') as TemplateChannel | undefined) ?? 'EMAIL',
+    subject: read('subject'),
+    htmlBody: read('htmlBody', 'body', 'Body'),
+    textBody: read('textBody', 'smsBody', 'text') ?? '',
+  };
+}
+
 export const notificationApi = {
   listTemplates(tenantId: string): Promise<NotificationTemplate[]> {
     return unwrap(
@@ -88,17 +110,27 @@ export const notificationApi = {
     );
   },
 
-  renderTemplate(
+  async renderTemplate(
     id: string,
     tenantId: string,
-    parameters: Record<string, unknown>
+    parameters: Record<string, unknown>,
+    channel?: TemplateChannel
   ): Promise<RenderedNotificationTemplate> {
-    return unwrap(
-      apiClient.post<RenderedNotificationTemplate>(
+    const response = await unwrap<RawRenderedTemplate>(
+      apiClient.post<RawRenderedTemplate>(
         `${BASE}/${encodeURIComponent(id)}/render`,
-        { parameters },
+        // Contract: echo id/channel with the parameters so the backend can
+        // validate the whole request payload, not just the body fragment.
+        { id, ...(channel ? { channel } : {}), parameters },
         tenantOptions(tenantId)
       )
+    );
+    if (response && typeof response === 'object') {
+      return normalizeRendered(response);
+    }
+    throw new NotificationBuilderApiError(
+      'Render response was not a template object.',
+      200
     );
   },
 };

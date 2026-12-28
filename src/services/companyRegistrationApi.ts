@@ -5,10 +5,6 @@ import { loadUserSession } from './userSessionStore';
 /* Endpoints + transport                                               */
 /* ------------------------------------------------------------------ */
 
-const ENDPOINTS = {
-  lookup: '/v1/company/registration/list',
-} as const;
-
 export class ApiError extends Error {
   code?: string;
   constructor(message: string, code?: string) {
@@ -276,8 +272,7 @@ export async function registerCompany(
   if (raw.status === 200) {
     notify.success('MoHRE onbaording request submitted.');
   } else {
-    const msg = raw.data?.detail ?? "We couldn't submit this registration.";
-    notify.error(msg);
+    notify.error("We couldn't submit this registration.");
   }
   const { wsiRefNo, referenceId, message, items } = unwrap(
     raw.data,

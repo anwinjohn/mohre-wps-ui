@@ -63,12 +63,15 @@ export function Modal({
   title,
   children,
   size = 'md',
+  flush = false,
 }: {
   open: boolean;
   onClose: () => void;
   title: string;
   children: ReactNode;
   size?: 'sm' | 'md' | 'lg' | 'xl';
+  /** Skip the default padded body wrapper — children supply their own layout. */
+  flush?: boolean;
 }) {
   const panelRef = useRef<HTMLDivElement>(null);
   const previouslyFocused = useRef<Element | null>(null);
@@ -122,7 +125,7 @@ export function Modal({
     xl: 'max-w-4xl',
   };
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center p-4 overflow-y-auto">
+    <div className="fixed inset-0 z-[1200] flex items-start justify-center p-4 overflow-y-auto">
       <div
         className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm animate-fade-in"
         onClick={onClose}
@@ -156,7 +159,11 @@ export function Modal({
             </svg>
           </button>
         </div>
-        <div className="px-6 py-5">{children}</div>
+        {flush ? (
+          children
+        ) : (
+          <div className="px-6 py-5">{children}</div>
+        )}
       </div>
     </div>
   );
@@ -260,7 +267,7 @@ export function ConfirmDialog({
 
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div className="fixed inset-0 z-[1300] flex items-center justify-center p-4">
       <div
         className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm animate-fade-in"
         onClick={onCancel}
