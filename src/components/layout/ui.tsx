@@ -69,7 +69,7 @@ export function Modal({
   onClose: () => void;
   title: string;
   children: ReactNode;
-  size?: 'sm' | 'md' | 'lg' | 'xl';
+  size?: 'sm' | 'md' | 'lg' | 'xl' | 'xxl';
   /** Skip the default padded body wrapper — children supply their own layout. */
   flush?: boolean;
 }) {
@@ -123,6 +123,7 @@ export function Modal({
     md: 'max-w-lg',
     lg: 'max-w-2xl',
     xl: 'max-w-4xl',
+    xxl: 'max-w-6xl',
   };
   return (
     <div className="fixed inset-0 z-[1200] flex items-start justify-center p-4 overflow-y-auto">
@@ -159,11 +160,7 @@ export function Modal({
             </svg>
           </button>
         </div>
-        {flush ? (
-          children
-        ) : (
-          <div className="px-6 py-5">{children}</div>
-        )}
+        {flush ? children : <div className="px-6 py-5">{children}</div>}
       </div>
     </div>
   );
