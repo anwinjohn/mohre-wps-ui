@@ -22,11 +22,11 @@ export interface AppLayoutProps {
   /** Active route path (not key) so dynamic menus match by path. */
   activeNav: string;
   /**
-   * Decorative banner. Pass it ONLY from the Dashboard; when omitted the
-   * header renders as a plain top bar (no image, normal flow).
+   * Decorative banner. Pass it ONLY from the Dashboard; when omitted no banner
+   * is rendered under the top bar.
    */
   heroImage?: string;
-  /** Rendered under the action bar, inside the banner (e.g. the greeting). */
+  /** Rendered inside the banner under the top bar (e.g. the greeting). */
   heroContent?: ReactNode;
   /** Forwarded to <main aria-busy>. */
   busy?: boolean;
@@ -65,10 +65,10 @@ export function AppLayout({
   // tree, so a nested sub-route matches its own menu entry; longer paths win
   // so a parent and its child on the same pathname prefix resolve correctly.
   const matches = routes.filter((r) => keyPrefix(r.path, activeNav));
-  const best =
-    matches.sort((a, b) => b.path.length - a.path.length)[0] ?? null;
+  const best = matches.sort((a, b) => b.path.length - a.path.length)[0] ?? null;
   const pageTitle = best?.label;
   const pageSubTitle = best?.subtitle;
+  const TitleTag = hasHero ? 'p' : 'h1';
   return (
     <div className="dash">
       <Sidebar
@@ -81,52 +81,58 @@ export function AppLayout({
         unreadCount={unreadCount}
       />
       <div className="d-main">
-        <header
-          className={`d-header${hasHero ? '' : ' d-header--plain'}`}
-          style={hasHero ? { backgroundImage: `url(${heroImage})` } : undefined}
-        >
-          <div className="d-header-bar">
-            <button
-              type="button"
-              className="d-glass d-icon d-burger"
-              onClick={() => setNavOpen(true)}
-              aria-label="Open navigation"
-              aria-expanded={navOpen}
-              aria-controls="d-sidebar"
-            >
-              <Menu />
-            </button>
-            {!hasHero && pageTitle ? (
-              <div className="d-page-title">
-                <h1 className="a-title">{pageTitle}</h1>
-                {pageSubTitle ? <span>{pageSubTitle}</span> : null}
-              </div>
+        <header className="d-topbar">
+          <button
+            type="button"
+            className="d-burger"
+            onClick={() => setNavOpen(true)}
+            aria-label="Open navigation"
+            aria-expanded={navOpen}
+            aria-controls="d-sidebar"
+          >
+            <Menu />
+          </button>
+          <div className="d-page-title">
+            {/* The dashboard greeting owns the h1 when a hero is shown. */}
+            {pageTitle ? (
+              <TitleTag className="d-page-heading">{pageTitle}</TitleTag>
             ) : null}
-            <HeaderActions
-              onSwitchOrganization={async (org) => {
-                await onSwitchOrganization(org);
-              }}
-              onSignOut={onSignOut}
-              notifications={notifications}
-              unreadCount={unreadCount}
-              onMarkRead={markRead}
-              onMarkAllRead={markAllRead}
-            />
+            {pageSubTitle ? (
+              <span className="d-page-sub">{pageSubTitle}</span>
+            ) : null}
           </div>
-          {hasHero ? heroContent : null}
+          <HeaderActions
+            onSwitchOrganization={async (org) => {
+              await onSwitchOrganization(org);
+            }}
+            onSignOut={onSignOut}
+            notifications={notifications}
+            unreadCount={unreadCount}
+            onMarkRead={markRead}
+            onMarkAllRead={markAllRead}
+          />
         </header>
+
+        {hasHero ? (
+          <div
+            className="d-hero"
+            style={{ backgroundImage: `url(${heroImage})` }}
+          >
+            {heroContent}
+          </div>
+        ) : null}
 
         <main className="d-canvas" aria-busy={busy}>
           {children}
         </main>
-      </div>
 
-      <footer className="d-footer">
-        <span>
-          © Copyright 2026 Al Rostamani International Exchange | Licensed by the
-          Central Bank of the UAE.
-        </span>
-      </footer>
+        <footer className="d-footer">
+          <span>
+            © Copyright 2026 Al Rostamani International Exchange | Licensed by
+            the Central Bank of the UAE.
+          </span>
+        </footer>
+      </div>
     </div>
   );
 }

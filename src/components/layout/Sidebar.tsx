@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState, type ReactNode } from 'react';
 import { NavLink } from 'react-router-dom';
 import { ChevronDown, Laptop, X } from 'lucide-react';
 import { MENU_ICONS } from '../../rbac/menuIcons';
@@ -40,9 +40,7 @@ const GROUP_LABELS: Record<string, string> = {
 };
 
 function groupLabel(group: string): string {
-  return (
-    GROUP_LABELS[group] ?? group.charAt(0).toUpperCase() + group.slice(1)
-  );
+  return GROUP_LABELS[group] ?? group.charAt(0).toUpperCase() + group.slice(1);
 }
 
 interface MenuGroup {
@@ -67,6 +65,24 @@ function buildGroups(menus: AccessMenuNode[]): MenuGroup[] {
     ...[...byGroup.keys()].filter((g) => !GROUP_ORDER.includes(g)),
   ];
   return ordered.map((group) => ({ group, items: byGroup.get(group)! }));
+}
+
+/** True when `node` or anything below it is the active route. */
+function containsActive(node: AccessMenuNode, active: string): boolean {
+  return (
+    node.path === active ||
+    node.id === active ||
+    node.children.some((c) => containsActive(c, active))
+  );
+}
+
+/**
+ * A leaf shows when the role can view it. A parent shows only while at least
+ * one of its children shows, because it exists purely to list them.
+ */
+function isShown(node: AccessMenuNode): boolean {
+  if (node.permissions.view !== true) return false;
+  return node.children.length === 0 || node.children.some(isShown);
 }
 
 function BrandBlock({ onClose }: { onClose: () => void }) {
@@ -105,19 +121,14 @@ function NavRow({
   nested = false,
 }: NavRowProps) {
   const Icon = MENU_ICONS[item.icon] ?? MENU_ICONS.dashboard;
-  // Strict visibility rule: a child the role cannot view is never rendered,
-  // and a parent whose children are all denied renders as a plain leaf.
-  const visibleChildren = item.children.filter(
-    (c) => c.permissions.view === true
-  );
-  const hasKids = !nested && visibleChildren.length > 0;
-  const childActive =
-    hasKids && visibleChildren.some((c) => c.path === active || c.id === active);
-  const [open, setOpen] = useState(false);
-  const expanded = hasKids && (open || childActive);
+  const isParent = item.children.length > 0;
+  const visibleChildren = item.children.filter(isShown);
+  const childActive = visibleChildren.some((c) => containsActive(c, active));
+  const [open, setOpen] = useState(childActive);
+  const panelId = useId();
 
-  // Auto-open a parent when navigation (e.g. deep link) lands on one of
-  // its children; never force-collapse what the user opened by hand.
+  // Auto-open when navigation (e.g. a deep link) lands on a child. The user
+  // can still collapse it afterwards.
   useEffect(() => {
     if (childActive) setOpen(true);
   }, [childActive]);
@@ -125,62 +136,34 @@ function NavRow({
   const badge =
     item.id === 'notifications' && unreadCount > 0 ? unreadCount : null;
 
-  const rowClass = ({ isActive }: { isActive: boolean }) =>
-    `d-nav${nested ? ' d-nav--nested' : ''}${
-      isActive || active === item.id ? ' active' : ''
-    }`;
-  const handleClick = () => {
-    onSelect(item.id);
-    onClose();
-  };
+  const rowClass = `d-nav${nested ? ' d-nav--nested' : ''}`;
+  const content = (
+    <>
+      {!nested && <Icon aria-hidden="true" />}
+      <span className="d-nav-label">{item.label}</span>
+      {badge !== null && (
+        <b className="d-badge" aria-label={`${badge} unread`}>
+          {badge}
+        </b>
+      )}
+    </>
+  );
 
-  if (!hasKids) {
+  // Parents never navigate: the whole row expands or collapses the list.
+  if (isParent) {
     return (
       <li>
-        <NavLink
-          to={item.path}
-          end
-          className={rowClass}
-          aria-current={active === item.id ? 'page' : undefined}
-          onClick={handleClick}
-        >
-          <Icon aria-hidden="true" />
-          <span>{item.label}</span>
-          {badge !== null && (
-            <b className="d-badge" aria-label={`${badge} unread`}>
-              {badge}
-            </b>
-          )}
-        </NavLink>
-      </li>
-    );
-  }
-
-  return (
-    <li className="d-nav-branch">
-      <div className="d-nav-branch-row">
-        <NavLink
-          to={item.path}
-          end
-          className={rowClass}
-          aria-current={active === item.id ? 'page' : undefined}
-          onClick={handleClick}
-        >
-          <Icon aria-hidden="true" />
-          <span>{item.label}</span>
-        </NavLink>
         <button
           type="button"
-          className={`d-nav d-nav-chev${expanded ? ' is-open' : ''}`}
-          aria-expanded={expanded}
-          aria-label={`${expanded ? 'Collapse' : 'Expand'} ${item.label} sub-menu`}
+          className={`${rowClass} d-nav--parent${childActive ? ' has-active' : ''}${open ? ' is-open' : ''}`}
+          aria-expanded={open}
+          aria-controls={panelId}
           onClick={() => setOpen((o) => !o)}
         >
-          <ChevronDown aria-hidden="true" />
+          {content}
+          <ChevronDown className="d-nav-chev" aria-hidden="true" />
         </button>
-      </div>
-      <div className={`d-subnav${expanded ? ' open' : ''}`} aria-hidden={!expanded}>
-        <ul>
+        <ul id={panelId} className="d-subnav" hidden={!open}>
           {visibleChildren.map((child) => (
             <NavRow
               key={child.id}
@@ -193,7 +176,26 @@ function NavRow({
             />
           ))}
         </ul>
-      </div>
+      </li>
+    );
+  }
+
+  return (
+    <li>
+      <NavLink
+        to={item.path}
+        end
+        className={({ isActive }) =>
+          `${rowClass}${isActive || active === item.id ? ' active' : ''}`
+        }
+        aria-current={active === item.id ? 'page' : undefined}
+        onClick={() => {
+          onSelect(item.id);
+          onClose();
+        }}
+      >
+        {content}
+      </NavLink>
     </li>
   );
 }
@@ -232,13 +234,41 @@ function GroupSection({
   );
 }
 
+/** Frame shared by every state, so the mobile drawer always opens and closes. */
+function SidebarFrame({
+  open,
+  onClose,
+  children,
+}: {
+  open: boolean;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <>
+      <div
+        className={`d-scrim${open ? ' show' : ''}`}
+        onClick={onClose}
+        aria-hidden="true"
+      />
+      <nav
+        id="d-sidebar"
+        className={`d-sidebar${open ? ' open' : ''}`}
+        aria-label="Main navigation"
+      >
+        <div className="d-side-in">
+          <BrandBlock onClose={onClose} />
+          {children}
+        </div>
+      </nav>
+    </>
+  );
+}
+
 /**
- * Sidebar bound to the role's dynamic menu tree from the access API —
- * works for both the org-scoped tree and the basic-user onboarding tree.
- * Sections are ordered canonically by group with uppercase micro-headers;
- * parents are collapsible with an indentation guide and auto-open when one
- * of their children is the active route. Permission-driven: only nodes the
- * role can view are rendered, at every depth.
+ * Sidebar bound to the role's dynamic menu tree from the access API.
+ * Sections are ordered canonically by group. Parents only expand and collapse;
+ * leaves navigate. Only nodes the role can view are rendered, at every depth.
  */
 export function Sidebar({
   open,
@@ -255,126 +285,80 @@ export function Sidebar({
     selectedOrganization,
   } = useSession();
   const menus = access?.menus ?? [];
-  const visibleMenus = menus.filter((m) => m.permissions.view === true);
-  const groups = buildGroups(visibleMenus);
+  const groups = buildGroups(menus.filter(isShown));
 
   if (accessLoading) {
     return (
-      <aside className="d-sidebar" aria-label="Main navigation">
-        <div className="d-side-in">
-          <BrandBlock onClose={onClose} />
-          <div aria-hidden="true">
-            {[16, 16, 16, 16, 16, 16].map((h, i) => (
-              <div
-                key={i}
-                className="rm-skel"
-                style={{
-                  height: h,
-                  margin: '10px 10px',
-                  marginLeft: i % 3 === 2 ? 30 : 10,
-                  borderRadius: 8,
-                }}
-              />
-            ))}
-          </div>
+      <SidebarFrame open={open} onClose={onClose}>
+        <div className="d-side-scroll" aria-hidden="true">
+          {[0, 1, 2, 3, 4, 5].map((i) => (
+            <div key={i} className="d-nav-skel" />
+          ))}
         </div>
-      </aside>
+      </SidebarFrame>
     );
   }
 
   if (accessError) {
     return (
-      <aside className="d-sidebar" aria-label="Main navigation">
-        <div className="d-side-in">
-          <BrandBlock onClose={onClose} />
-          <div role="alert" style={{ padding: '8px 10px' }}>
-            <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.85)' }}>
-              We couldn't load your menus.
-            </p>
-            <button
-              type="button"
-              onClick={() => void retryAccess()}
-              style={{
-                marginTop: 8,
-                fontSize: 13,
-                color: '#fff',
-                textDecoration: 'underline',
-                background: 'none',
-                border: 0,
-                cursor: 'pointer',
-              }}
-            >
+      <SidebarFrame open={open} onClose={onClose}>
+        <div className="d-side-scroll">
+          <div role="alert" className="d-side-note">
+            <p>We couldn't load your menus.</p>
+            <button type="button" onClick={() => void retryAccess()}>
               Try again
             </button>
           </div>
         </div>
-      </aside>
+      </SidebarFrame>
     );
   }
 
   return (
-    <>
-      <div
-        className={`d-scrim${open ? ' show' : ''}`}
-        onClick={onClose}
-        aria-hidden="true"
-      />
-      <nav
-        id="d-sidebar"
-        className={`d-sidebar${open ? ' open' : ''}`}
-        aria-label="Main navigation"
-      >
-        <div className="d-side-in">
-          <BrandBlock onClose={onClose} />
-          {groups.length === 0 ? (
-            <p
-              style={{
-                padding: '8px 10px',
-                fontSize: 13,
-                color: 'rgba(255,255,255,0.7)',
-              }}
-            >
-              No menus are available for your role in{' '}
-              {selectedOrganization?.name ?? 'this workspace'}.
-            </p>
-          ) : (
-            groups.map(({ group, items }) => (
-              <GroupSection
-                key={group}
-                group={group}
-                items={items}
-                active={active}
-                onSelect={onSelect}
-                onClose={onClose}
-                unreadCount={unreadCount}
-              />
-            ))
-          )}
-          {groups.length > 0 && (
-            <section className="d-nav-group" aria-label="Account">
-              <p className="d-group-label">Account</p>
-              <ul>
-                <li>
-                  <NavLink
-                    to="/settings/trusted-devices"
-                    end
-                    className={({ isActive }) =>
-                      `d-nav${isActive ? ' active' : ''}`
-                    }
-                    onClick={() => {
-                      onSelect('trusted-devices');
-                      onClose();
-                    }}
-                  >
-                    <Laptop aria-hidden="true" />
-                    <span>Trusted Devices</span>
-                  </NavLink>
-                </li>
-              </ul>
-            </section>
-          )}
-        </div>
-      </nav>
-    </>
+    <SidebarFrame open={open} onClose={onClose}>
+      <div className="d-side-scroll">
+        {groups.length === 0 ? (
+          <p className="d-side-note">
+            No menus are available for your role in{' '}
+            {selectedOrganization?.name ?? 'this workspace'}.
+          </p>
+        ) : (
+          groups.map(({ group, items }) => (
+            <GroupSection
+              key={group}
+              group={group}
+              items={items}
+              active={active}
+              onSelect={onSelect}
+              onClose={onClose}
+              unreadCount={unreadCount}
+            />
+          ))
+        )}
+      </div>
+      {groups.length > 0 && (
+        <section className="d-side-foot" aria-label="Account">
+          <p className="d-group-label">Account</p>
+          <ul>
+            <li>
+              <NavLink
+                to="/settings/trusted-devices"
+                end
+                className={({ isActive }) =>
+                  `d-nav${isActive ? ' active' : ''}`
+                }
+                onClick={() => {
+                  onSelect('trusted-devices');
+                  onClose();
+                }}
+              >
+                <Laptop aria-hidden="true" />
+                <span className="d-nav-label">Trusted Devices</span>
+              </NavLink>
+            </li>
+          </ul>
+        </section>
+      )}
+    </SidebarFrame>
   );
 }

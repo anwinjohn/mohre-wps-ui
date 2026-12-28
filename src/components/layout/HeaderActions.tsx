@@ -12,10 +12,10 @@ import { createPortal } from 'react-dom';
 import {
   Bell,
   Check,
+  ChevronsUpDown,
   Loader2,
   Lock,
   LogOut,
-  Repeat,
   Search,
   X,
 } from 'lucide-react';
@@ -63,10 +63,7 @@ interface ActionProps {
   onClick: () => void;
 }
 
-/**
- * Icon at rest; on hover or keyboard focus the label slides out. The label is
- * aria-hidden because the button already carries an aria-label.
- */
+/** Icon button with a tooltip. The button carries the accessible name. */
 const Action = forwardRef<HTMLButtonElement, ActionProps>(function Action(
   {
     label,
@@ -86,21 +83,21 @@ const Action = forwardRef<HTMLButtonElement, ActionProps>(function Action(
     <button
       ref={ref}
       type="button"
-      className={`ha-act${danger ? ' ha-act--danger' : ''}${open ? ' is-open' : ''}${pinned ? ' is-pinned' : ''}`}
+      className={`tb-btn${danger ? ' tb-btn--danger' : ''}${open ? ' is-open' : ''}${pinned ? ' is-pinned' : ''}`}
       aria-label={ariaLabel ?? label}
       aria-haspopup={popup ? 'dialog' : undefined}
       aria-expanded={popup ? Boolean(open) : undefined}
       aria-controls={popup && open ? controls : undefined}
       onClick={onClick}
     >
-      <span className="ha-act-icon" aria-hidden="true">
-        {icon}
-        {badge > 0 ? (
-          <span className="ha-badge">{badge > 9 ? '9+' : badge}</span>
-        ) : null}
-      </span>
-      <span className="ha-act-label" aria-hidden="true">
-        <span>{label}</span>
+      {icon}
+      {badge > 0 ? (
+        <span className="tb-badge" aria-hidden="true">
+          {badge > 9 ? '9+' : badge}
+        </span>
+      ) : null}
+      <span className="tb-tip" aria-hidden="true">
+        {label}
       </span>
     </button>
   );
@@ -610,27 +607,31 @@ export function HeaderActions({
 
   return (
     <div className="ha">
-      <div className="ha-dock" role="toolbar" aria-label="Account actions">
+      <div className="tb-actions" role="toolbar" aria-label="Account actions">
         {/* The working organisation is the user's context, so it stays visible. */}
         <button
           type="button"
-          className="ha-org"
+          className="tb-org"
           title={orgLabel}
           aria-label={`Organization: ${orgLabel}. Switch organization`}
           aria-haspopup="dialog"
           onClick={() => setSwitchOpen(true)}
         >
-          <span className="ha-avatar" aria-hidden="true">
+          <span className="tb-org-avatar" aria-hidden="true">
             {selectedOrganization ? initials(selectedOrganization.name) : '?'}
           </span>
-          <span className="ha-org-name" aria-hidden="true">
-            {/* {orgName} */}
-            Switch
+          <span className="tb-org-text" aria-hidden="true">
+            <span className="tb-org-name">
+              {selectedOrganization?.name ?? 'Select organization'}
+            </span>
+            {selectedOrganization ? (
+              <span className="tb-org-code">{selectedOrganization.code}</span>
+            ) : null}
           </span>
-          <Repeat className="ha-org-swap" aria-hidden="true" />
+          <ChevronsUpDown className="tb-org-swap" aria-hidden="true" />
         </button>
 
-        <span className="ha-sep" aria-hidden="true" />
+        <span className="tb-sep" aria-hidden="true" />
 
         <NotificationMenu
           notifications={notifications}
@@ -638,8 +639,6 @@ export function HeaderActions({
           onMarkRead={onMarkRead}
           onMarkAllRead={onMarkAllRead}
         />
-
-        <span className="ha-sep" aria-hidden="true" />
 
         <Action label="Sign out" icon={<LogOut />} danger onClick={onSignOut} />
       </div>
