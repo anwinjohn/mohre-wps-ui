@@ -182,8 +182,8 @@ function StatusPill({ status }: { status: NotificationTemplate['status'] }) {
 }
 
 export default function NotificationBuilder() {
-  const { user, selectedOrganization } = useSession();
-  const tenantId = user?.id;
+  const { user } = useSession();
+  const tenantId = user?.id ?? '';
   const canManage =
     user?.role === 'super-admin' || Boolean(user?.isPortalAdmin);
   const [templates, setTemplates] = useState<NotificationTemplate[]>([]);

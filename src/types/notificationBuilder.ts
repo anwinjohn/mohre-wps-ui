@@ -22,12 +22,13 @@ export interface NotificationTemplate {
   textBody: string;
   createdAt: string;
   updatedAt: string;
-  createdBy: string;
+  /** Set by the backend; the frontend reads but never sends it. */
+  createdBy?: string;
 }
 
 export type TemplateInput = Omit<
   NotificationTemplate,
-  'id' | 'createdAt' | 'updatedAt'
+  'id' | 'createdAt' | 'updatedAt' | 'createdBy'
 >;
 
 /** Unified render response: every field is always present; EMAIL-only fields

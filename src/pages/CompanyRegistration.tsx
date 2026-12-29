@@ -37,6 +37,7 @@ import {
   isValidName,
   lookupCompanies,
   registerCompany,
+  sendReceiptNotification,
   toNationalMobile,
   type CompanyRecord,
   type LookupResult,
@@ -45,6 +46,9 @@ import {
   type RegistrationResult,
 } from '../services/companyRegistrationApi';
 import { isFlagEnabled } from '../config/featureFlags';
+import {
+  receiptToBase64Pdf,
+} from '../services/receiptPdf';
 import '../styles/companyRegistration.css';
 /* ------------------------------------------------------------------ */
 /* Helpers                                                             */
@@ -495,7 +499,7 @@ export function CompanyRegistration() {
 
   /* ----- derived ----- */
 
-  const selection = useMemo(() => {
+  const selection = (() => {
     if (!lookup || !selectedKey) return null;
     for (const owner of lookup.owners) {
       const company = owner.company.find(
@@ -509,7 +513,7 @@ export function CompanyRegistration() {
         return { owner, company };
     }
     return null;
-  }, [lookup, selectedKey, submitted]);
+  })();
 
   const totalCompanies =
     lookup?.owners.reduce((n, o) => n + o.company.length, 0) ?? 0;
@@ -662,6 +666,7 @@ export function CompanyRegistration() {
       setLast(entry);
       setCopied(false);
       setStep('done');
+      void dispatchReceiptNotification(entry);
     } catch (err) {
       setSubmitError(messageOf(err));
     } finally {
@@ -685,6 +690,34 @@ export function CompanyRegistration() {
     setFilter(null);
     setStep('lookup');
   };
+
+  /**
+   * Step 4 follow-up: rasterise the receipt, attach it as Base64 PDF and
+   * email it to the signed-in user via the notification render + send APIs.
+   * Best-effort — failures never block the confirmation screen.
+   */
+  async function dispatchReceiptNotification(entry: Submission) {
+    try {
+      const [email] = await Promise.all([
+        getCurrentUserEmail(),
+        // Give the portal-mounted receipt a frame to paint before capture.
+        new Promise((resolve) => requestAnimationFrame(() => resolve(null))),
+      ]);
+      if (!email) return;
+      const root = document.querySelector<HTMLElement>('.cr-print-root');
+      if (!root) return;
+      const attachmentBase64 = await receiptToBase64Pdf(root);
+      await sendReceiptNotification({
+        fullName: entry.person.name,
+        reference:
+          entry.result.registrationNumber || entry.result.referenceId,
+        attachmentBase64,
+        recipientEmail: email,
+      });
+    } catch (error) {
+      console.error('Receipt notification dispatch failed:', error);
+    }
+  }
 
   const copyNumber = async () => {
     if (!last?.result.registrationNumber) return;
