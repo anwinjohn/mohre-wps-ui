@@ -121,6 +121,7 @@ export const notificationApi = {
     parameters: Record<string, unknown>,
     channel?: TemplateChannel
   ): Promise<RenderedNotificationTemplate> {
+    console.log({ id, ...(channel ? { channel } : {}), parameters });
     const response = await unwrap<RawRenderedTemplate>(
       apiClient.post<RawRenderedTemplate>(
         `${BASE}/${encodeURIComponent(id)}/render`,
@@ -131,6 +132,7 @@ export const notificationApi = {
       )
     );
     if (response && typeof response === 'object') {
+      console.log('render response : ', response);
       return normalizeRendered(response);
     }
     throw new NotificationBuilderApiError(

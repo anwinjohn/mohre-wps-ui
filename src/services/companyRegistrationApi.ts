@@ -294,7 +294,7 @@ export async function registerCompany(
 /* Receipt notification                                                */
 /* ------------------------------------------------------------------ */
 
-const RECEIPT_TEMPLATE_CODE = 'tmpl_0001';
+const RECEIPT_TEMPLATE_CODE = 'tmpl_0006';
 
 export interface ReceiptNotificationParams {
   fullName: string;
@@ -306,7 +306,7 @@ export interface ReceiptNotificationParams {
 }
 
 /**
- * Renders template tmpl_0001 through the notification render API and submits
+ * Renders the receipt template through the notification render API and submits
  * the result with the Base64 receipt PDF attached. Fire-and-forget from the
  * caller's perspective: failures are logged, never surfaced as a blocking
  * error, because the registration itself already succeeded.
@@ -315,16 +315,17 @@ export async function sendReceiptNotification(
   params: ReceiptNotificationParams
 ): Promise<void> {
   try {
+    const session = await loadUserSession();
     const rendered = await notificationApi.renderTemplate(
       RECEIPT_TEMPLATE_CODE,
-      '',
+      session?.selectedOrganization?.id ?? '',
       {
         fullName: params.fullName,
         reference: params.reference,
       },
       'EMAIL'
     );
-    await apiClient.post('/v1/notifications/send', {
+    console.log({
       templateCode: RECEIPT_TEMPLATE_CODE,
       channel: rendered.channel,
       subject: rendered.subject,
@@ -339,6 +340,28 @@ export async function sendReceiptNotification(
         },
       ],
     });
+    const sent = await apiClient.post('/v1/notifications/send', {
+      templateCode: RECEIPT_TEMPLATE_CODE,
+      channel: rendered.channel,
+      subject: rendered.subject,
+      htmlBody: rendered.htmlBody,
+      textBody: rendered.textBody,
+      recipient: params.recipientEmail,
+      attachments: [
+        {
+          filename: `Registration-Receipt-${params.reference}.pdf`,
+          contentType: 'application/pdf',
+          contentBase64: params.attachmentBase64,
+        },
+      ],
+    });
+
+    if (sent.status < 200 || sent.status >= 300) {
+      throw new ApiError(
+        `Receipt notification API returned HTTP ${sent.status}.`,
+        String(sent.status)
+      );
+    }
   } catch (error) {
     console.error('Receipt notification failed:', error);
   }

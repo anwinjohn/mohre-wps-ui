@@ -444,6 +444,34 @@ function Field({
   );
 }
 
+/** Best-effort notification after the portalled receipt has mounted. */
+async function dispatchReceiptNotification(entry: Submission) {
+  try {
+    const [email] = await Promise.all([
+      getCurrentUserEmail(),
+      new Promise((resolve) => requestAnimationFrame(() => resolve(null))),
+    ]);
+    if (!email) {
+      console.warn('Receipt notification skipped: no signed-in email found.');
+      return;
+    }
+    const root = document.querySelector<HTMLElement>('.cr-print-root');
+    if (!root) {
+      console.warn('Receipt notification skipped: receipt did not mount.');
+      return;
+    }
+    const attachmentBase64 = await elementToPdfBase64(root);
+    await sendReceiptNotification({
+      fullName: entry.person.name,
+      reference: entry.result.registrationNumber || entry.result.referenceId,
+      attachmentBase64,
+      recipientEmail: email,
+    });
+  } catch (error) {
+    console.error('Receipt notification dispatch failed:', error);
+  }
+}
+
 /* ------------------------------------------------------------------ */
 /* Screen                                                              */
 /* ------------------------------------------------------------------ */
@@ -488,12 +516,24 @@ export function CompanyRegistration() {
 
   const headingRef = useRef<HTMLHeadingElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
+  const notifiedSubmissions = useRef(new WeakSet<Submission>());
 
   // Move focus to the step heading so keyboard / screen-reader users land on
   // the new content. (The lookup step autofocuses its input instead.)
   useEffect(() => {
     if (step !== 'lookup') headingRef.current?.focus();
   }, [step]);
+
+  // Wait until React has committed the done view and PrintReceipt's portal.
+  // The submit handler runs before that DOM exists, so dispatching there can
+  // silently skip receipt capture. WeakSet keeps each successful submission
+  // to one notification, including React Strict Mode effect replays.
+  useEffect(() => {
+    if (step !== 'done' || !last || notifiedSubmissions.current.has(last))
+      return;
+    notifiedSubmissions.current.add(last);
+    void dispatchReceiptNotification(last);
+  }, [step, last]);
 
   /* ----- derived ----- */
 
@@ -664,7 +704,6 @@ export function CompanyRegistration() {
       setLast(entry);
       setCopied(false);
       setStep('done');
-      void dispatchReceiptNotification(entry);
     } catch (err) {
       setSubmitError(messageOf(err));
     } finally {
@@ -688,33 +727,6 @@ export function CompanyRegistration() {
     setFilter(null);
     setStep('lookup');
   };
-
-  /**
-   * Step 4 follow-up: rasterise the receipt, attach it as Base64 PDF and
-   * email it to the signed-in user via the notification render + send APIs.
-   * Best-effort — failures never block the confirmation screen.
-   */
-  async function dispatchReceiptNotification(entry: Submission) {
-    try {
-      const [email] = await Promise.all([
-        getCurrentUserEmail(),
-        // Give the portal-mounted receipt a frame to paint before capture.
-        new Promise((resolve) => requestAnimationFrame(() => resolve(null))),
-      ]);
-      if (!email) return;
-      const root = document.querySelector<HTMLElement>('.cr-print-root');
-      if (!root) return;
-      const attachmentBase64 = await elementToPdfBase64(root);
-      await sendReceiptNotification({
-        fullName: entry.person.name,
-        reference: entry.result.registrationNumber || entry.result.referenceId,
-        attachmentBase64,
-        recipientEmail: email,
-      });
-    } catch (error) {
-      console.error('Receipt notification dispatch failed:', error);
-    }
-  }
 
   const copyNumber = async () => {
     if (!last?.result.registrationNumber) return;
