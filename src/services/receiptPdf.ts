@@ -6,6 +6,8 @@ import { jsPDF } from 'jspdf';
  * the width print-styled receipts are laid out at by the browser.
  */
 const A4_CONTENT_PX = 688;
+/** 14mm page margin in points, mirroring the @page rule used when printing. */
+const A4_MARGIN_PT = (14 / 25.4) * 72;
 
 export interface PdfCaptureOptions {
   orientation?: 'portrait' | 'landscape';
@@ -153,7 +155,7 @@ function assemblePdf(
   });
   const pageWidth = pdf.internal.pageSize.getWidth();
   const pageHeight = pdf.internal.pageSize.getHeight();
-  const margin = options.marginPt ?? 0;
+  const margin = options.marginPt ?? A4_MARGIN_PT;
   const contentWidth = pageWidth - margin * 2;
   const contentHeight = pageHeight - margin * 2;
   const imageWidth = contentWidth;

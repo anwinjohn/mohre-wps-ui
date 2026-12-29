@@ -1,7 +1,6 @@
 import { apiClient } from './apiClient';
 import { notify } from './notificationService';
 import { loadUserSession } from './userSessionStore';
-import { notificationApi } from './notificationBuilderApi';
 /* ------------------------------------------------------------------ */
 /* Endpoints + transport                                               */
 /* ------------------------------------------------------------------ */
@@ -299,6 +298,8 @@ const RECEIPT_TEMPLATE_CODE = 'tmpl_0006';
 export interface ReceiptNotificationParams {
   fullName: string;
   reference: string;
+  /** Two-letter language code passed to the notification service. */
+  langCode?: string;
   /** Base64 receipt PDF (no data: prefix). */
   attachmentBase64: string;
   /** Signed-in user's email — the notification recipient. */
@@ -306,31 +307,26 @@ export interface ReceiptNotificationParams {
 }
 
 /**
- * Renders the receipt template through the notification render API and submits
- * the result with the Base64 receipt PDF attached. Fire-and-forget from the
- * caller's perspective: failures are logged, never surfaced as a blocking
- * error, because the registration itself already succeeded.
+ * Sends the receipt notification in one consolidated call. The backend
+ * resolves the template from `templateCode` and fills `parameters` itself, so
+ * no separate render request is made — the full payload is POSTed to
+ * /v1/notifications/send. Fire-and-forget from the caller's perspective:
+ * failures are logged, never surfaced as a blocking error, because the
+ * registration itself already succeeded.
  */
 export async function sendReceiptNotification(
   params: ReceiptNotificationParams
 ): Promise<void> {
   try {
-    const session = await loadUserSession();
-    const rendered = await notificationApi.renderTemplate(
-      RECEIPT_TEMPLATE_CODE,
-      session?.selectedOrganization?.id ?? '',
-      {
+    await apiClient.post('/v1/notifications/send', {
+      templateCode: RECEIPT_TEMPLATE_CODE,
+      event_type: 'MOHRE_REGISTRATION',
+      channel: 'EMAIL',
+      lang_code: params.langCode ?? 'en',
+      parameters: {
         fullName: params.fullName,
         reference: params.reference,
       },
-      'EMAIL'
-    );
-    console.log({
-      templateCode: RECEIPT_TEMPLATE_CODE,
-      channel: rendered.channel,
-      subject: rendered.subject,
-      htmlBody: rendered.htmlBody,
-      textBody: rendered.textBody,
       recipient: params.recipientEmail,
       attachments: [
         {
@@ -340,28 +336,6 @@ export async function sendReceiptNotification(
         },
       ],
     });
-    const sent = await apiClient.post('/v1/notifications/send', {
-      templateCode: RECEIPT_TEMPLATE_CODE,
-      channel: rendered.channel,
-      subject: rendered.subject,
-      htmlBody: rendered.htmlBody,
-      textBody: rendered.textBody,
-      recipient: params.recipientEmail,
-      attachments: [
-        {
-          filename: `Registration-Receipt-${params.reference}.pdf`,
-          contentType: 'application/pdf',
-          contentBase64: params.attachmentBase64,
-        },
-      ],
-    });
-
-    if (sent.status < 200 || sent.status >= 300) {
-      throw new ApiError(
-        `Receipt notification API returned HTTP ${sent.status}.`,
-        String(sent.status)
-      );
-    }
   } catch (error) {
     console.error('Receipt notification failed:', error);
   }
