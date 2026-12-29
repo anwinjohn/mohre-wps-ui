@@ -22,6 +22,7 @@ export interface NotificationTemplate {
   textBody: string;
   createdAt: string;
   updatedAt: string;
+  createdBy: string;
 }
 
 export type TemplateInput = Omit<

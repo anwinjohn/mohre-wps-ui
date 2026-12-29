@@ -6,7 +6,7 @@ import type {
 } from '../types/notificationBuilder';
 import { apiClient, type ApiResponse } from './apiClient';
 
-const BASE = '/notifications/templates';
+const BASE = '/v1/notifications/templates';
 
 export class NotificationBuilderApiError extends Error {
   readonly status: number;
@@ -44,7 +44,9 @@ function tenantOptions(tenantId: string) {
 type RawRenderedTemplate = Record<string, unknown>;
 
 /** Accept the documented shape plus common alias spellings; SMS may omit subject. */
-function normalizeRendered(raw: RawRenderedTemplate): RenderedNotificationTemplate {
+function normalizeRendered(
+  raw: RawRenderedTemplate
+): RenderedNotificationTemplate {
   const read = (...keys: string[]): string | undefined => {
     for (const key of keys) {
       const value = raw[key];
@@ -53,10 +55,8 @@ function normalizeRendered(raw: RawRenderedTemplate): RenderedNotificationTempla
     return undefined;
   };
   return {
-    templateId:
-      read('templateId', 'template_id', 'id') ?? '',
-    channel:
-      (read('channel') as TemplateChannel | undefined) ?? 'EMAIL',
+    templateId: read('templateId', 'template_id', 'id') ?? '',
+    channel: (read('channel') as TemplateChannel | undefined) ?? 'EMAIL',
     subject: read('subject') ?? '',
     htmlBody: read('htmlBody', 'body', 'Body') ?? '',
     textBody: read('textBody', 'smsBody', 'text') ?? '',
@@ -83,8 +83,13 @@ export const notificationApi = {
   },
 
   createTemplate(input: TemplateInput): Promise<NotificationTemplate> {
+    console.log(input);
     return unwrap(
-      apiClient.post<NotificationTemplate>(BASE, input, tenantOptions(input.tenantId))
+      apiClient.post<NotificationTemplate>(
+        BASE,
+        input,
+        tenantOptions(input.tenantId)
+      )
     );
   },
 
@@ -166,7 +171,18 @@ export function smsSegmentInfo(text: string): {
   units: number;
   unicode: boolean;
 } {
-  const gsmExtension = new Set(['^', '{', '}', '\\', '[', ']', '~', '|', '€', '\f']);
+  const gsmExtension = new Set([
+    '^',
+    '{',
+    '}',
+    '\\',
+    '[',
+    ']',
+    '~',
+    '|',
+    '€',
+    '\f',
+  ]);
   const gsmBasic = new Set(
     Array.from(
       `@£$¥èéùìòÇ\nØø\rÅåΔ_ΦΓΛΩΠΨΣΘΞÆæßÉ !"#¤%&'()*+,-./0123456789:;<=>?¡ABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÑÜ§¿abcdefghijklmnopqrstuvwxyzäöñüà`
@@ -176,14 +192,25 @@ export function smsSegmentInfo(text: string): {
     (char) => !gsmBasic.has(char) && !gsmExtension.has(char)
   );
   const units = unicode
-    ? [...text].reduce((sum, char) => sum + (char.codePointAt(0)! > 0xffff ? 2 : 1), 0)
-    : [...text].reduce((sum, char) => sum + (gsmExtension.has(char) ? 2 : 1), 0);
+    ? [...text].reduce(
+        (sum, char) => sum + (char.codePointAt(0)! > 0xffff ? 2 : 1),
+        0
+      )
+    : [...text].reduce(
+        (sum, char) => sum + (gsmExtension.has(char) ? 2 : 1),
+        0
+      );
   const singleLimit = unicode ? 70 : 160;
   const multiLimit = unicode ? 67 : 153;
   return {
     chars: [...text].length,
     units,
-    segments: units === 0 ? 0 : units <= singleLimit ? 1 : Math.ceil(units / multiLimit),
+    segments:
+      units === 0
+        ? 0
+        : units <= singleLimit
+          ? 1
+          : Math.ceil(units / multiLimit),
     unicode,
   };
 }

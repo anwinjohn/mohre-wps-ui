@@ -183,7 +183,7 @@ function StatusPill({ status }: { status: NotificationTemplate['status'] }) {
 
 export default function NotificationBuilder() {
   const { user, selectedOrganization } = useSession();
-  const tenantId = selectedOrganization?.id ?? '';
+  const tenantId = user?.id;
   const canManage =
     user?.role === 'super-admin' || Boolean(user?.isPortalAdmin);
   const [templates, setTemplates] = useState<NotificationTemplate[]>([]);
@@ -519,7 +519,10 @@ function TemplateEditor({
   const [tab, setTab] = useState<EditorTab>('build');
   const [testSource, setTestSource] = useState<TestSource>('mock');
   const [testStatus, setTestStatus] = useState<number | null>(null);
-  const [testError, setTestError] = useState<{ message: string; code: string } | null>(null);
+  const [testError, setTestError] = useState<{
+    message: string;
+    code: string;
+  } | null>(null);
   const [testResult, setTestResult] =
     useState<RenderedNotificationTemplate | null>(null);
   const [testing, setTesting] = useState(false);
