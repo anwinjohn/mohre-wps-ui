@@ -46,9 +46,7 @@ import {
   type RegistrationResult,
 } from '../services/companyRegistrationApi';
 import { isFlagEnabled } from '../config/featureFlags';
-import {
-  receiptToBase64Pdf,
-} from '../services/receiptPdf';
+import { receiptToBase64Pdf } from '../services/receiptPdf';
 import '../styles/companyRegistration.css';
 /* ------------------------------------------------------------------ */
 /* Helpers                                                             */
@@ -709,8 +707,7 @@ export function CompanyRegistration() {
       const attachmentBase64 = await receiptToBase64Pdf(root);
       await sendReceiptNotification({
         fullName: entry.person.name,
-        reference:
-          entry.result.registrationNumber || entry.result.referenceId,
+        reference: entry.result.registrationNumber || entry.result.referenceId,
         attachmentBase64,
         recipientEmail: email,
       });

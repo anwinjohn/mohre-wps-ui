@@ -317,7 +317,7 @@ export async function sendReceiptNotification(
   try {
     const rendered = await notificationApi.renderTemplate(
       RECEIPT_TEMPLATE_CODE,
-      '', // tenant comes from the session context header
+      '',
       {
         fullName: params.fullName,
         reference: params.reference,
