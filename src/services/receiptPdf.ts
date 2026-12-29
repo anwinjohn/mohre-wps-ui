@@ -1,93 +1,183 @@
 import html2canvas from 'html2canvas';
+import { jsPDF } from 'jspdf';
 
-/** Filename used for downloads and the email attachment. */
-export function receiptFileName(registrationNumber: string): string {
-  const safe = registrationNumber.replace(/[^A-Za-z0-9_-]+/g, '_');
-  return `Registration-Receipt-${safe || 'receipt'}.pdf`;
+/**
+ * A4 content width at 96dpi (794px page minus ~14mm side margins), matching
+ * the width print-styled receipts are laid out at by the browser.
+ */
+const A4_CONTENT_PX = 688;
+
+export interface PdfCaptureOptions {
+  orientation?: 'portrait' | 'landscape';
+  /** Device-pixel scale of the raster (2 = crisp, larger = heavier). */
+  scale?: number;
+  /** Points of white margin around the content on every PDF page. */
+  marginPt?: number;
+  /** Layout width in px; defaults to A4 content width at 96dpi. */
+  layoutWidthPx?: number;
+  jpegQuality?: number;
+}
+
+/** Sanitises a base name into a safe .pdf file name. */
+export function pdfFileName(base: string): string {
+  const safe = base.replace(/[^A-Za-z0-9_-]+/g, '_');
+  return `${safe || 'document'}.pdf`;
 }
 
 /**
- * Minimal A4 PDF writer: one JPEG page scaled to fit, using only the PDF
- * base-14 primitives so no extra dependency is needed. Returns the document
- * as a Uint8Array.
+ * Renders any DOM element to a PDF and returns it as a Base64 string (no
+ * data: prefix), ready to attach to a notification payload or download.
+ *
+ * Works for print-styled receipts — elements hidden on screen and laid out
+ * only by @media print rules: the element is cloned into an off-screen
+ * holder, the receipt rules from the print stylesheet are applied to the
+ * clone, the clone is rasterised, and the raster is assembled into a PDF.
+ *
+ * Convention for receipt styles: the @media print rules must style the root
+ * element and its descendants; document-level rules (html/body/:has) are
+ * skipped so hiding the rest of the app is never simulated on screen.
  */
-function buildSinglePagePdf(jpegBytes: Uint8Array, width: number, height: number): Uint8Array {
-  const A4_WIDTH = 595.28;
-  const A4_HEIGHT = 841.89;
-  const margin = 36;
-  const boxW = A4_WIDTH - margin * 2;
-  const scale = Math.min(boxW / width, (A4_HEIGHT - margin * 2) / height);
-  const drawW = width * scale;
-  const drawH = height * scale;
-  const x = (A4_WIDTH - drawW) / 2;
-  const y = (A4_HEIGHT - drawH) / 2;
+export async function elementToPdfBase64(
+  element: HTMLElement,
+  options: PdfCaptureOptions = {}
+): Promise<string> {
+  const pdf = await elementToPdfDocument(element, options);
+  return bytesToBase64(new Uint8Array(pdf.output('arraybuffer')));
+}
 
-  const enc = new TextEncoder();
-  const chunks: Uint8Array[] = [];
-  let length = 0;
-  const push = (data: string | Uint8Array) => {
-    const bytes = typeof data === 'string' ? enc.encode(data) : data;
-    chunks.push(bytes);
-    length += bytes.length;
-  };
+/** Renders an element to a jsPDF document, paginating when it overflows A4. */
+export async function elementToPdfDocument(
+  element: HTMLElement,
+  options: PdfCaptureOptions = {}
+): Promise<jsPDF> {
+  const width = options.layoutWidthPx ?? A4_CONTENT_PX;
+  if (document.fonts) await document.fonts.ready;
 
-  push('%PDF-1.4\n');
-  const offsets: number[] = [];
-  const obj = (body: () => void) => {
-    offsets.push(length);
-    body();
-  };
+  const style = document.createElement('style');
+  style.dataset.pdfCapture = 'true';
+  style.textContent = `${printStylesFor()}\n${captureCss(width)}`;
+  document.head.appendChild(style);
 
-  const imageXref = 4;
-  obj(() => push(`1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n`));
-  obj(() =>
-    push(
-      `2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n`
-    )
-  );
-  obj(() =>
-    push(
-      `3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${A4_WIDTH.toFixed(2)} ${A4_HEIGHT.toFixed(2)}] /Resources << /XObject << /Im0 ${imageXref} 0 R >> >> /Contents 5 0 R >>\nendobj\n`
-    )
-  );
-  obj(() => {
-    push(
-      `${imageXref} 0 obj\n<< /Type /XObject /Subtype /Image /Width ${width} /Height ${height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpegBytes.length} >>\nstream\n`
-    );
-    push(jpegBytes);
-    push(`\nendstream\nendobj\n`);
-  });
-  const contentStart = length;
-  obj(() => {
-    const content =
-      `q\n${drawW.toFixed(2)} 0 0 ${drawH.toFixed(2)} ${x.toFixed(2)} ${y.toFixed(2)} cm\n/Im0 Do\nQ\n`;
-    push(
-      `5 0 obj\n<< /Length ${content.length} >>\nstream\n${content}\nendstream\nendobj\n`
-    );
-  });
-  void contentStart;
-  obj(() =>
-    push(
-      `6 0 obj\n<< /Producer (mohre-wps) /Title (Registration Receipt) >>\nendobj\n`
-    )
-  );
+  const holder = document.createElement('div');
+  holder.setAttribute('data-pdf-capture', 'true');
+  Object.assign(holder.style, {
+    position: 'fixed',
+    top: '0',
+    left: '-10000px',
+    width: `${width}px`,
+    margin: '0',
+    background: '#ffffff',
+    zIndex: '-1',
+  } satisfies Partial<CSSStyleDeclaration>);
+  const clone = element.cloneNode(true) as HTMLElement;
+  holder.appendChild(clone);
+  document.body.appendChild(holder);
 
-  const xrefStart = length;
-  push(
-    `xref\n0 7\n0000000000 65535 f \n` +
-      offsets
-        .map((o) => `${String(o).padStart(10, '0')} 00000 n \n`)
-        .join('')
-  );
-  push(`trailer\n<< /Size 7 /Root 1 0 R /Info 6 0 R >>\nstartxref\n${xrefStart}\n%%EOF\n`);
-
-  const out = new Uint8Array(length);
-  let cursor = 0;
-  for (const chunk of chunks) {
-    out.set(chunk, cursor);
-    cursor += chunk.length;
+  try {
+    const bounds = clone.getBoundingClientRect();
+    const canvas = await html2canvas(holder, {
+      scale: options.scale ?? 2,
+      backgroundColor: '#ffffff',
+      logging: false,
+      useCORS: true,
+      width,
+      windowWidth: width,
+      height: Math.max(Math.ceil(bounds.height), 1),
+      windowHeight: Math.max(Math.ceil(bounds.height), 1),
+    });
+    if (!canvas.width || !canvas.height) {
+      throw new Error('The element could not be rasterised for the PDF.');
+    }
+    return assemblePdf(canvas, options);
+  } finally {
+    holder.remove();
+    style.remove();
   }
-  return out;
+}
+
+/** Collects the receipt rules from the app's @media print stylesheets. */
+function printStylesFor(): string {
+  let css = '';
+  for (const sheet of Array.from(document.styleSheets)) {
+    try {
+      for (const rule of Array.from(sheet.cssRules)) {
+        if (
+          rule instanceof CSSMediaRule &&
+          /print/i.test(rule.conditionText)
+        ) {
+          for (const inner of Array.from(rule.cssRules)) {
+            if (inner instanceof CSSPageRule) continue;
+            // Skip document-level rules; they only matter for real printing.
+            const selector = (inner as CSSStyleRule).selectorText ?? '';
+            if (/(^|[,.\\s])(html|body)\b|:has\(/i.test(selector)) {
+              continue;
+            }
+            css += `${inner.cssText}\n`;
+          }
+        }
+      }
+    } catch {
+      /* cross-origin style sheets are inaccessible; skip them */
+    }
+  }
+  return css;
+}
+
+/** Off-screen placement for the capture clone, mirroring the @page margins. */
+function captureCss(width: number): string {
+  const marginPx = Math.round((14 / 25.4) * 96);
+  return `
+[data-pdf-capture] {
+  position: fixed !important;
+  top: 0 !important;
+  left: -10000px !important;
+  z-index: -1 !important;
+}
+[data-pdf-capture] > * {
+  display: block !important;
+  margin: 0 !important;
+  width: ${width - marginPx * 2}px !important;
+  background: #ffffff !important;
+}
+`;
+}
+
+function assemblePdf(
+  canvas: HTMLCanvasElement,
+  options: PdfCaptureOptions
+): jsPDF {
+  const pdf = new jsPDF({
+    orientation: options.orientation ?? 'portrait',
+    unit: 'pt',
+    format: 'a4',
+  });
+  const pageWidth = pdf.internal.pageSize.getWidth();
+  const pageHeight = pdf.internal.pageSize.getHeight();
+  const margin = options.marginPt ?? 0;
+  const contentWidth = pageWidth - margin * 2;
+  const contentHeight = pageHeight - margin * 2;
+  const imageWidth = contentWidth;
+  const imageHeight = (canvas.height * imageWidth) / canvas.width;
+  const imageData = canvas.toDataURL(
+    'image/jpeg',
+    options.jpegQuality ?? 0.92
+  );
+
+  if (imageHeight <= contentHeight) {
+    pdf.addImage(imageData, 'JPEG', margin, margin, imageWidth, imageHeight);
+    return pdf;
+  }
+
+  // Content taller than one page: shift the image up page by page.
+  let heightLeft = imageHeight - contentHeight;
+  pdf.addImage(imageData, 'JPEG', margin, margin, imageWidth, imageHeight);
+  while (heightLeft > 0) {
+    const y = margin + heightLeft - imageHeight;
+    pdf.addPage();
+    pdf.addImage(imageData, 'JPEG', margin, y, imageWidth, imageHeight);
+    heightLeft -= contentHeight;
+  }
+  return pdf;
 }
 
 function bytesToBase64(bytes: Uint8Array): string {
@@ -97,23 +187,4 @@ function bytesToBase64(bytes: Uint8Array): string {
     binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
   }
   return btoa(binary);
-}
-
-/**
- * Renders the offscreen print receipt node to a single-page A4 PDF and
- * returns it as Base64 (no data: prefix), ready for an email attachment.
- */
-export async function receiptToBase64Pdf(root: HTMLElement): Promise<string> {
-  const canvas = await html2canvas(root, {
-    scale: 2,
-    backgroundColor: '#ffffff',
-    logging: false,
-    useCORS: true,
-  });
-  const dataUrl = canvas.toDataURL('image/jpeg', 0.92);
-  const [, base64Jpeg] = dataUrl.split(',');
-  if (!base64Jpeg) throw new Error('Could not rasterise the receipt.');
-  const jpegBytes = Uint8Array.from(atob(base64Jpeg), (c) => c.charCodeAt(0));
-  const pdf = buildSinglePagePdf(jpegBytes, canvas.width, canvas.height);
-  return bytesToBase64(pdf);
 }
