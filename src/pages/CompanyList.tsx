@@ -326,7 +326,8 @@ function UnregisterStep({
       <div className="cl-warn">
         <AlertCircle aria-hidden="true" />
         <p>
-          Un-registering removes <strong>{company.tradeNameEn}</strong> from your
+          Un-registering removes{' '}
+          <strong>{company.tradeNameEn || company.tradeNameAr || 'this company'}</strong> from your
           managed companies and notifies the company admin. This cannot be undone.
         </p>
       </div>
@@ -445,7 +446,7 @@ function Drawer({
           <div className="cl-drawer-title">
             <h2>{title}</h2>
             <p className="cl-drawer-sub">
-              <span dir="ltr">{company.tradeNameEn}</span>
+              <span dir="ltr">{company.tradeNameEn || company.tradeNameAr || 'Unnamed company'}</span>
               {company.tradeNameAr ? (
                 <>
                   {' '}
@@ -719,7 +720,7 @@ export default function CompanyList() {
         <div className="cl-cards" role="list">
           {filtered.map((c) => (
             <CompanyCard
-              key={c.mohreRegistrationNumber || c.organizationCode}
+              key={c.id || `${c.organizationCode}:${c.licenseNumber || c.mohreRegistrationNumber}`}
               company={c}
               onOpen={(company) => setDrawer({ kind: 'details', company })}
             />
@@ -753,11 +754,14 @@ function CompanyCard({ company, onOpen }: { company: Company; onOpen: (c: Compan
     <button type="button" className="cl-card" role="listitem" onClick={() => onOpen(company)}>
       <div className="cl-card-head">
         <span className="cl-avatar" aria-hidden="true">
-          {company.tradeNameEn.slice(0, 2).toUpperCase()}
+          {(company.tradeNameEn || company.tradeNameAr || '?')
+            .trim()
+            .slice(0, 2)
+            .toUpperCase()}
         </span>
         <div className="cl-card-id">
           <p className="cl-card-name">
-            <span dir="ltr">{company.tradeNameEn}</span>
+            <span dir="ltr">{company.tradeNameEn || company.tradeNameAr || 'Unnamed company'}</span>
             {company.tradeNameAr ? (
               <>
                 {' '}
