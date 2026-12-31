@@ -37,7 +37,7 @@ const PAGE_MODULES: Record<string, LazyExoticComponent<ComponentType>> = {
     const page = await import('../pages/CompanyRegistration');
     return { default: page.CompanyRegistration };
   }),
-  '/company/list': lazy(() => import('../pages/CompanyList')),
+  '/company/mange': lazy(() => import('../pages/CompanyList')),
 };
 
 const FALLBACK_PAGE = lazy(() => import('../pages/ModulePlaceholder'));

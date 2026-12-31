@@ -51,7 +51,11 @@ function asArray(value: unknown): Company[] | null {
     for (const key of ['items', 'companies', 'data']) {
       if (Array.isArray(o[key])) return o[key] as Company[];
       const nested = o[key];
-      if (nested && typeof nested === 'object' && Array.isArray((nested as Record<string, unknown>).data)) {
+      if (
+        nested &&
+        typeof nested === 'object' &&
+        Array.isArray((nested as Record<string, unknown>).data)
+      ) {
         return (nested as { data: Company[] }).data;
       }
     }
@@ -62,9 +66,11 @@ function asArray(value: unknown): Company[] | null {
 
 /** List of the user's companies; empty list when the backend has none. */
 export async function listCompanies(userId: string): Promise<Company[]> {
-  const raw = await apiClient.get<ListEnvelope | Company[]>(
-    `/v1/company/list?userId=${encodeURIComponent(userId)}`
+  const raw = await apiClient.post<ListEnvelope | Company[]>(
+    '/v1/company/listing',
+    { user_id: userId }
   );
+  console.log(raw.data);
   const companies = asArray(raw.data);
   if (!companies) {
     throw new ApiError(
@@ -111,7 +117,8 @@ export async function requestContactOtp(input: {
   }>('/v1/company/contact-otp', {
     organizationCode: input.company.organizationCode,
     channel: input.channel,
-    newValue: input.channel === 'email' ? input.newValue.trim() : input.newValue,
+    newValue:
+      input.channel === 'email' ? input.newValue.trim() : input.newValue,
     request_id: requestId,
   });
   if (response.status < 200 || response.status >= 300) {
@@ -129,7 +136,8 @@ export async function requestContactOtp(input: {
       maskContact(input.newValue, input.channel),
     expiresInSec: Number(body.expiresInSec ?? body.expires_in ?? 300),
     resendInSec: Number(body.resendInSec ?? body.resend_in ?? 30),
-    requestId: (body.requestId as string) ?? (body.request_id as string) ?? requestId,
+    requestId:
+      (body.requestId as string) ?? (body.request_id as string) ?? requestId,
     devOtp: (body.dev_otp as string) ?? undefined,
   };
 }
@@ -165,20 +173,26 @@ export async function applyContactUpdate(input: {
   // No updated entity returned — mutate the local copy.
   return {
     ...input.company,
-    primaryEmail: input.channel === 'email' ? input.newValue.trim() : input.company.primaryEmail,
-    primaryPhone: input.channel === 'phone' ? input.newValue : input.company.primaryPhone,
+    primaryEmail:
+      input.channel === 'email'
+        ? input.newValue.trim()
+        : input.company.primaryEmail,
+    primaryPhone:
+      input.channel === 'phone' ? input.newValue : input.company.primaryPhone,
   };
 }
 
 /** Submits the un-registration request for one company. */
-export async function unregisterCompany(company: Company): Promise<{ referenceId: string }> {
-  const response = await apiClient.post<{ referenceId?: string; reference_id?: string }>(
-    '/v1/company/unregister',
-    {
-      organizationCode: company.organizationCode,
-      mohreRegistrationNumber: company.mohreRegistrationNumber,
-    }
-  );
+export async function unregisterCompany(
+  company: Company
+): Promise<{ referenceId: string }> {
+  const response = await apiClient.post<{
+    referenceId?: string;
+    reference_id?: string;
+  }>('/v1/company/unregister', {
+    organizationCode: company.organizationCode,
+    mohreRegistrationNumber: company.mohreRegistrationNumber,
+  });
   if (response.status < 200 || response.status >= 300) {
     throw new ApiError(
       response.status,
@@ -188,7 +202,8 @@ export async function unregisterCompany(company: Company): Promise<{ referenceId
   }
   const body = (response.data ?? {}) as Record<string, unknown>;
   return {
-    referenceId: (body.referenceId as string) ?? (body.reference_id as string) ?? '',
+    referenceId:
+      (body.referenceId as string) ?? (body.reference_id as string) ?? '',
   };
 }
 
