@@ -111,12 +111,9 @@ export function sanitizeEmailHtml(html: string): string {
   return `${head}${head ? '\n' : ''}${doc.body.innerHTML}`;
 }
 
-/** Builds the document shown in the preview iframe (sanitised + locked-down CSP). */
+/** Builds the document shown in the sandboxed preview iframe with a locked-down CSP. */
 export function buildPreviewDocument(html: string): string {
-  const doc = new DOMParser().parseFromString(
-    sanitizeEmailHtml(html),
-    'text/html'
-  );
+  const doc = new DOMParser().parseFromString(html, 'text/html');
   const csp = doc.createElement('meta');
   csp.setAttribute('http-equiv', 'Content-Security-Policy');
   csp.setAttribute(

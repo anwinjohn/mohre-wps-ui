@@ -158,6 +158,7 @@ export default function IdentityStep({ onCreated, onResume }: Props) {
         icon={Mail}
         label="Work email address"
         type="email"
+        hint="We’ll send communications & updates to this email."
         value={f.email}
         onChange={set('email')}
         onBlur={blur('email')}
@@ -221,8 +222,8 @@ export default function IdentityStep({ onCreated, onResume }: Props) {
             <ShieldAlert size={12} aria-hidden="true" />
             <span>
               This password has been seen {b.count.toLocaleString('en-US')}{' '}
-              times before in data breaches! You can still continue, but we
-              recommend choosing a strong password.
+              times before in data breaches! we recommend choosing a strong
+              password.
             </span>
           </p>
         )}

@@ -40,11 +40,7 @@ import {
   missingRequiredParameters,
   validateTemplate,
 } from '../utils/notificationBuilderPolicy';
-import {
-  buildPreviewDocument,
-  htmlToPlainText,
-  sanitizeEmailHtml,
-} from '../utils/emailHtml';
+import { buildPreviewDocument, htmlToPlainText } from '../utils/emailHtml';
 import type {
   NotificationTemplate,
   RenderedNotificationTemplate,
@@ -76,7 +72,7 @@ const TABS = [
 ] as const;
 
 function blankDraft(): TemplateDraft {
-  return {
+  const draft: TemplateDraft = {
     name: '',
     channel: 'EMAIL',
     status: 'draft',
@@ -85,10 +81,12 @@ function blankDraft(): TemplateDraft {
     htmlBody: '<p>Hello {{fullName}},</p>',
     textBody: 'Hello {{fullName}},',
   };
+  draft.parameterKeys = parameterKeysFromDraft(draft);
+  return draft;
 }
 
 function draftFromTemplate(template: NotificationTemplate): TemplateDraft {
-  return {
+  const draft: TemplateDraft = {
     id: template.id,
     name: template.name,
     channel: template.channel,
@@ -100,6 +98,8 @@ function draftFromTemplate(template: NotificationTemplate): TemplateDraft {
     htmlBody: template.htmlBody,
     textBody: template.textBody,
   };
+  draft.parameterKeys = parameterKeysFromDraft(draft);
+  return draft;
 }
 
 function parametersFromKeys(keys: string) {
@@ -113,6 +113,30 @@ function parametersFromKeys(keys: string) {
     if (key) unique.set(key, required);
   }
   return [...unique].map(([key, required]) => ({ key, required }));
+}
+
+function parameterKeysFromDraft(draft: TemplateDraft): string {
+  const fields =
+    draft.channel === 'EMAIL'
+      ? [draft.subject, draft.htmlBody, draft.textBody]
+      : [draft.textBody];
+  const requiredness = new Map(
+    parametersFromKeys(draft.parameterKeys).map((parameter) => [
+      parameter.key,
+      parameter.required,
+    ])
+  );
+  const keys = new Set<string>();
+  for (const field of fields) {
+    for (const match of field.matchAll(
+      /\{\{\s*([A-Za-z_][A-Za-z0-9_]*)\s*\}\}/g
+    )) {
+      keys.add(match[1]);
+    }
+  }
+  return [...keys]
+    .map((key) => `${key}${requiredness.get(key) === false ? '?' : ''}`)
+    .join('\n');
 }
 
 function formatDate(value: string): string {
@@ -206,6 +230,7 @@ export default function NotificationBuilder() {
     setLoadError('');
     try {
       const next = await notificationApi.listTemplates(tenantId);
+      console.log('...', next);
       if (sequence === loadSequence.current) setTemplates(next);
     } catch (error) {
       if (sequence === loadSequence.current)
@@ -551,7 +576,17 @@ function TemplateEditor({
     key: K,
     value: TemplateDraft[K]
   ) {
-    setDraft((current) => ({ ...current, [key]: value }));
+    const next = { ...draft, [key]: value };
+    if (
+      key === 'subject' ||
+      key === 'htmlBody' ||
+      key === 'textBody' ||
+      key === 'channel'
+    ) {
+      next.parameterKeys = parameterKeysFromDraft(next);
+      setSampleValuesText(sampleJson(next));
+    }
+    setDraft(next);
     setPreview(null);
     clearTestResult();
   }
@@ -572,8 +607,7 @@ function TemplateEditor({
   }
 
   async function save() {
-    const htmlBody =
-      draft.channel === 'EMAIL' ? sanitizeEmailHtml(draft.htmlBody) : '';
+    const htmlBody = draft.channel === 'EMAIL' ? draft.htmlBody : '';
     const input = getInput(htmlBody);
     const validationErrors = validateTemplate({
       name: input.name,
@@ -652,9 +686,7 @@ function TemplateEditor({
         templateId: template.id,
         channel: draft.channel,
         subject: isEmail ? renderTemplate(draft.subject, values) : '',
-        htmlBody: isEmail
-          ? renderTemplate(sanitizeEmailHtml(draft.htmlBody), values, true)
-          : '',
+        htmlBody: isEmail ? renderTemplate(draft.htmlBody, values, true) : '',
         textBody: renderTemplate(draft.textBody, values),
       };
       setPreview(rendered);

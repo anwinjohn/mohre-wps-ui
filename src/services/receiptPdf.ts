@@ -13,8 +13,6 @@ export interface PdfCaptureOptions {
   orientation?: 'portrait' | 'landscape';
   /** Device-pixel scale of the raster (2 = crisp, larger = heavier). */
   scale?: number;
-  /** Points of white margin around the content on every PDF page. */
-  marginPt?: number;
   /** Layout width in px; defaults to A4 content width at 96dpi. */
   layoutWidthPx?: number;
   jpegQuality?: number;
@@ -127,7 +125,6 @@ function printStylesFor(): string {
 
 /** Off-screen placement for the capture clone, mirroring the @page margins. */
 function captureCss(width: number): string {
-  const marginPx = Math.round((14 / 25.4) * 96);
   return `
 [data-pdf-capture] {
   position: fixed !important;
@@ -138,7 +135,7 @@ function captureCss(width: number): string {
 [data-pdf-capture] > * {
   display: block !important;
   margin: 0 !important;
-  width: ${width - marginPx * 2}px !important;
+  width: ${width}px !important;
   background: #ffffff !important;
 }
 `;
@@ -155,29 +152,45 @@ function assemblePdf(
   });
   const pageWidth = pdf.internal.pageSize.getWidth();
   const pageHeight = pdf.internal.pageSize.getHeight();
-  const margin = options.marginPt ?? A4_MARGIN_PT;
+  const margin = A4_MARGIN_PT;
   const contentWidth = pageWidth - margin * 2;
   const contentHeight = pageHeight - margin * 2;
-  const imageWidth = contentWidth;
-  const imageHeight = (canvas.height * imageWidth) / canvas.width;
-  const imageData = canvas.toDataURL(
-    'image/jpeg',
-    options.jpegQuality ?? 0.92
+  const sourcePageHeight = Math.max(
+    1,
+    Math.floor((canvas.width * contentHeight) / contentWidth)
   );
-
-  if (imageHeight <= contentHeight) {
-    pdf.addImage(imageData, 'JPEG', margin, margin, imageWidth, imageHeight);
-    return pdf;
-  }
-
-  // Content taller than one page: shift the image up page by page.
-  let heightLeft = imageHeight - contentHeight;
-  pdf.addImage(imageData, 'JPEG', margin, margin, imageWidth, imageHeight);
-  while (heightLeft > 0) {
-    const y = margin + heightLeft - imageHeight;
-    pdf.addPage();
-    pdf.addImage(imageData, 'JPEG', margin, y, imageWidth, imageHeight);
-    heightLeft -= contentHeight;
+  for (let sourceY = 0; sourceY < canvas.height; sourceY += sourcePageHeight) {
+    const sliceHeight = Math.min(sourcePageHeight, canvas.height - sourceY);
+    const pageCanvas = document.createElement('canvas');
+    pageCanvas.width = canvas.width;
+    pageCanvas.height = sliceHeight;
+    const context = pageCanvas.getContext('2d');
+    if (!context) throw new Error('Could not prepare a PDF page.');
+    context.drawImage(
+      canvas,
+      0,
+      sourceY,
+      canvas.width,
+      sliceHeight,
+      0,
+      0,
+      canvas.width,
+      sliceHeight
+    );
+    if (sourceY > 0) pdf.addPage();
+    const pageImage = pageCanvas.toDataURL(
+      'image/jpeg',
+      options.jpegQuality ?? 0.92
+    );
+    const renderedHeight = (sliceHeight * contentWidth) / canvas.width;
+    pdf.addImage(
+      pageImage,
+      'JPEG',
+      margin,
+      margin,
+      contentWidth,
+      renderedHeight
+    );
   }
   return pdf;
 }

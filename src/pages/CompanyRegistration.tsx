@@ -46,6 +46,7 @@ import {
   type RegistrationResult,
 } from '../services/companyRegistrationApi';
 import { isFlagEnabled } from '../config/featureFlags';
+import { isEmail } from '../services/validation';
 import { elementToPdfBase64 } from '../services/receiptPdf';
 import '../styles/companyRegistration.css';
 /* ------------------------------------------------------------------ */
@@ -462,10 +463,15 @@ async function dispatchReceiptNotification(entry: Submission) {
     }
     const attachmentBase64 = await elementToPdfBase64(root);
     await sendReceiptNotification({
-      fullName: entry.person.name,
       reference: entry.result.registrationNumber || entry.result.referenceId,
       attachmentBase64,
       recipientEmail: email,
+      correlationId: String(entry.company.companyCode),
+      companyName: entry.company.companyName,
+      companyNameAr: entry.company.companyNameAr || entry.company.companyName,
+      licenseNumber:
+        entry.company.licenseNumber || String(entry.company.companyCode),
+      registrationNumber: entry.result.registrationNumber,
     });
   } catch (error) {
     console.error('Receipt notification dispatch failed:', error);
@@ -495,6 +501,7 @@ export function CompanyRegistration() {
   const [person, setPerson] = useState<RegisteringPerson>({
     name: '',
     eid: '',
+    email: '',
     mobile: '',
   });
   const [sameAsOwner, setSameAsOwner] = useState(false);
@@ -517,6 +524,20 @@ export function CompanyRegistration() {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const notifiedSubmissions = useRef(new WeakSet<Submission>());
+  useEffect(() => {
+    let cancelled = false;
+    getCurrentUserEmail().then((v) => {
+      if (!cancelled) {
+        setPerson((current) => ({
+          ...current,
+          email: current.email || v || '',
+        }));
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // Move focus to the step heading so keyboard / screen-reader users land on
   // the new content. (The lookup step autofocuses its input instead.)
@@ -593,6 +614,7 @@ export function CompanyRegistration() {
       ? ''
       : 'Enter the registering person’s full name.',
     eid: getEidError(person.eid, enforceChecksum),
+    email: isEmail(person.email) ? '' : 'Enter a valid email address.',
     mobile: isValidMobile(person.mobile)
       ? ''
       : 'Enter a valid UAE mobile number, for example 52 123 4567.',
@@ -648,6 +670,7 @@ export function CompanyRegistration() {
         ...p,
         name: selection.owner.ownerName,
         eid: selection.owner.emiratesID,
+        email: person.email,
       }));
     } else {
       setPerson((p) => ({
@@ -669,8 +692,20 @@ export function CompanyRegistration() {
       setSelectedKey(null);
       return;
     }
-    setTouched({ name: true, eid: true, mobile: true, consent: true });
-    if (errors.name || errors.eid || errors.mobile || errors.consent) {
+    setTouched({
+      name: true,
+      eid: true,
+      email: true,
+      mobile: true,
+      consent: true,
+    });
+    if (
+      errors.name ||
+      errors.eid ||
+      errors.email ||
+      errors.mobile ||
+      errors.consent
+    ) {
       requestAnimationFrame(() =>
         formRef.current
           ?.querySelector<HTMLElement>('[aria-invalid="true"]')
@@ -681,14 +716,8 @@ export function CompanyRegistration() {
     setSubmitting(true);
     setSubmitError('');
     try {
-      const userEmail = await getCurrentUserEmail();
       const result = await registerCompany(
-        buildRegistrationPayload(
-          selection.owner,
-          selection.company,
-          person,
-          userEmail
-        )
+        buildRegistrationPayload(selection.owner, selection.company, person)
       );
       const entry: Submission = {
         result,
@@ -1145,7 +1174,7 @@ export function CompanyRegistration() {
                 id="cr-mobile"
                 label="Mobile number"
                 error={show('mobile')}
-                hint="We’ll send registration updates to this number."
+                // hint="We’ll send registration updates to this number."
               >
                 <div
                   className={`cr-phone${show('mobile') ? ' is-invalid' : ''}`}
@@ -1171,6 +1200,36 @@ export function CompanyRegistration() {
                   />
                 </div>
               </Field>
+              {/* <Field
+                id="cr-p-email"
+                label="Primary Email"
+                error={show('email')}
+              >
+                <input
+                  id="cr-p-email"
+                  type="email"
+                  className="cr-input"
+                  inputMode="email"
+                  autoComplete="email"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  placeholder="name@example.com"
+                  value={person.email}
+                  onChange={(e) =>
+                    setPerson((p) => ({
+                      ...p,
+                      email: e.target.value.slice(0, 254),
+                    }))
+                  }
+                  onBlur={() => {
+                    setPerson((p) => ({ ...p, email: p.email.trim() }));
+                    touch('email');
+                  }}
+                  aria-invalid={Boolean(show('email'))}
+                  aria-describedby="cr-p-email-msg"
+                />
+              </Field> */}
 
               <div
                 className={`cr-consent${show('consent') ? ' is-invalid' : ''}`}
@@ -1187,7 +1246,7 @@ export function CompanyRegistration() {
                     aria-describedby="cr-consent-msg"
                   />
                   <span>
-                    <strong>Owner consent (required)</strong>
+                    <strong>Owner consent</strong>
                     <span className="cr-consent-text">{CONSENT_TEXT}</span>
                   </span>
                 </label>

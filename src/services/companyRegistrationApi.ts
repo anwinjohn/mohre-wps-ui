@@ -162,6 +162,8 @@ export interface RegisteringPerson {
   name: string;
   /** 15 digits, no separators. */
   eid: string;
+  /** Primary contact email address. */
+  email: string;
   /** 9 national digits starting with 5 (no country code, no leading 0). */
   mobile: string;
 }
@@ -212,8 +214,7 @@ export async function getCurrentUserEmail(): Promise<string | null> {
 export function buildRegistrationPayload(
   owner: OwnerItem,
   company: CompanyRecord,
-  person: RegisteringPerson,
-  userEmail: string | null
+  person: RegisteringPerson
 ): RegistrationRequest {
   return {
     wsiPayload: {
@@ -248,7 +249,7 @@ export function buildRegistrationPayload(
       name: person.name,
       eid: person.eid,
       mobile: person.mobile,
-      email: userEmail,
+      email: person.email.trim() || null,
     },
   };
 }
@@ -269,6 +270,7 @@ export async function registerCompany(
     '/v1/company/registration/doRegister',
     payload
   );
+  console.log('raw : ', raw);
   if (raw.status === 200) {
     notify.success('MoHRE onbaording request submitted.');
   } else {
@@ -293,10 +295,10 @@ export async function registerCompany(
 /* Receipt notification                                                */
 /* ------------------------------------------------------------------ */
 
-const RECEIPT_TEMPLATE_CODE = 'tmpl_0006';
+const RECEIPT_TEMPLATE_CODE =
+  import.meta.env.VITE_MOHRE_REGISTRATION_TEMPLATE || 'tmpl_0020';
 
 export interface ReceiptNotificationParams {
-  fullName: string;
   reference: string;
   /** Two-letter language code passed to the notification service. */
   langCode?: string;
@@ -304,6 +306,11 @@ export interface ReceiptNotificationParams {
   attachmentBase64: string;
   /** Signed-in user's email — the notification recipient. */
   recipientEmail: string;
+  correlationId: string;
+  companyName: string;
+  registrationNumber: string;
+  companyNameAr: string;
+  licenseNumber: string;
 }
 
 /**
@@ -320,18 +327,22 @@ export async function sendReceiptNotification(
   try {
     await apiClient.post('/v1/notifications/send', {
       templateCode: RECEIPT_TEMPLATE_CODE,
-      event_type: 'MOHRE_REGISTRATION',
+      event_type: 'MOHRE_COMPANY_REGISTRATION',
+      correlationId: params.correlationId,
       channel: 'EMAIL',
       lang_code: params.langCode ?? 'en',
       parameters: {
-        fullName: params.fullName,
-        reference: params.reference,
+        companyName: params.companyName,
+        registrationNumber: params.reference,
+        companyNameAr: params.companyNameAr,
+        companyCode: params.correlationId,
+        licenseNumber: params.licenseNumber,
       },
       recipient: params.recipientEmail,
       attachments: [
         {
           filename: `Registration-Receipt-${params.reference}.pdf`,
-          contentType: 'application/pdf',
+          contentType: '.pdf',
           contentBase64: params.attachmentBase64,
         },
       ],
