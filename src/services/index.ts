@@ -29,6 +29,12 @@ export { NotificationHost } from '../components/notification/NotificationHost';
 export { BugReportHost } from '../components/bug-report/BugReportHost';
 export { permissionGuard, usePermissionGuard } from './permissionGuard';
 export type { GuardDenial } from './permissionGuard';
+export { otpService } from './otpService';
+export type {
+  OtpApiChannel,
+  OtpChallengeResult,
+  OtpGenerateInput,
+} from './otpService';
 export { PermissionGuardHost } from '../components/permission/PermissionGuardHost';
 export { loader, useLoader, useLoading } from './loader/loaderService';
 export type { LoaderOptions, RunContext } from './loader/loaderService';

@@ -15,6 +15,7 @@ import { isEmail, normalizeEmail } from '../../services/validation';
 import type { LoginMode } from '../../types/session';
 import PasswordResetModal from './PasswordResetModal';
 import OtpInput from './OtpInput';
+import { errMsg } from './fieldUtils';
 
 type LoginPanelProps = {
   /** `captchaToken` is the single-use proof the backend must re-verify. */
@@ -94,10 +95,12 @@ export default function LoginPanel({
     try {
       await onLogin(normalizeEmail(email), password, captchaToken);
       setPassword('');
-    } catch {
+    } catch (error) {
       setPassword('');
       setMessage(
-        'We could not sign you in. Check your email and password, then try again.'
+        error instanceof Error && error.name === 'OtpServiceError'
+          ? errMsg(error)
+          : 'We could not sign you in. Check your email and password, then try again.'
       );
       resetCaptcha();
     } finally {
@@ -157,8 +160,8 @@ export default function LoginPanel({
                 if (!onVerifyOtp) return;
                 setOtpSubmitting(true);
                 void onVerifyOtp(otpCode)
-                  .catch(() => {
-                    setOtpError('That code could not be verified. Try again.');
+                  .catch((error: unknown) => {
+                    setOtpError(errMsg(error));
                     setOtpCode('');
                   })
                   .finally(() => setOtpSubmitting(false));

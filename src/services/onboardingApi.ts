@@ -36,6 +36,7 @@ import {
 } from './apiClient';
 import { getOrCreateClientSessionId } from './clientSession';
 import { notify } from './notificationService';
+import { otpService } from './otpService';
 
 export type ApiErrorCode =
   | 'CAPTCHA_INVALID'
@@ -110,14 +111,7 @@ async function clearLiveDraft(): Promise<void> {
   ]);
 }
 
-const OTP_VALIDITY_MINUTES = Math.max(
-  1,
-  Number(import.meta.env.VITE_OTP_VALIDITY_MINUTES) || 5
-);
-const OTP_GENERATE_ENDPOINT =
-  import.meta.env.VITE_OTP_GENERATE_ENDPOINT || 'v1/user/otp/generate';
-const OTP_VALIDATE_ENDPOINT =
-  import.meta.env.VITE_OTP_VALIDATE_ENDPOINT || 'v1/user/otp/validate';
+const REGISTRATION_OTP_EVENT = 'ACCOUNT_REGISTRATION';
 
 function isApiResponse<T>(value: unknown): value is ApiResponse<T> {
   return (
@@ -220,7 +214,7 @@ async function loadLog(): Promise<SendLog> {
   } catch {
     return {};
   }
-};
+}
 async function saveLog(l: SendLog): Promise<void> {
   try {
     secureLocalStorageSet(LOG_KEY, JSON.stringify(l));
@@ -228,7 +222,7 @@ async function saveLog(l: SendLog): Promise<void> {
   } catch {
     /* ignore */
   }
-};
+}
 
 const delay = () =>
   new Promise((r) => setTimeout(r, 250 + Math.random() * 250));
@@ -407,18 +401,17 @@ export const onboardingApi = {
           : 'Add your mobile number first.'
       );
     const type = input.channel === 'email' ? 'email' : 'phone';
-    const requestId = crypto.randomUUID();
+    let requestId = crypto.randomUUID();
     const session = {
       user_id: draft.draftId,
       type,
       value,
-      request_id: requestId,
     };
-    await secureLocalStorageSet(
-      `pc.onboarding.otp.${input.channel}`,
-      JSON.stringify(session)
-    );
     if (await isDemoMode()) {
+      await secureLocalStorageSet(
+        `pc.onboarding.otp.${input.channel}`,
+        JSON.stringify({ ...session, request_id: requestId })
+      );
       await delay();
       const left = await issue(`${draft.draftId}:${input.channel}`);
       return {
@@ -431,30 +424,27 @@ export const onboardingApi = {
         requestId,
       };
     }
-    const response = await apiClient.post<
-      Partial<OtpChallenge> & {
-        expires_in?: number;
-        resend_in?: number;
-        sends_remaining?: number;
-        max_sends?: number;
-        destination_masked?: string;
-      }
-    >(OTP_GENERATE_ENDPOINT, { ...session, validity: OTP_VALIDITY_MINUTES });
-    requireSuccessfulResponse(response);
-    const result = unwrapApiData(response);
+    const result = await otpService.generate({
+      identifier: value,
+      channel: input.channel === 'email' ? 'EMAIL' : 'SMS',
+      eventType: REGISTRATION_OTP_EVENT,
+      metadata: { user_id: draft.draftId },
+    });
+    console.log('OB API : ', result);
+    requestId = result.requestId;
+    await secureLocalStorageSet(
+      `pc.onboarding.otp.${input.channel}`,
+      JSON.stringify({ ...session, request_id: requestId })
+    );
     return {
       destinationMasked:
-        result.destinationMasked ??
-        result.destination_masked ??
-        (input.channel === 'email'
+        input.channel === 'email'
           ? maskEmail(draft.email)
-          : maskPhone(draft.phone!)),
-      expiresInSec:
-        result.expiresInSec ?? result.expires_in ?? OTP_VALIDITY_MINUTES * 60,
-      resendInSec: result.resendInSec ?? result.resend_in ?? RESEND_MS / 1000,
-      sendsRemaining:
-        result.sendsRemaining ?? result.sends_remaining ?? MAX_SENDS - 1,
-      maxSends: result.maxSends ?? result.max_sends ?? MAX_SENDS,
+          : maskPhone(draft.phone!),
+      expiresInSec: result.expiresInSec,
+      resendInSec: result.cooldownSec,
+      sendsRemaining: result.remainingDailyQuota,
+      maxSends: MAX_SENDS,
       requestId,
     };
   },
@@ -493,12 +483,12 @@ export const onboardingApi = {
       await delay();
       check(`${input.draftId}:${input.channel}`, input.code);
     } else {
-      const response = await apiClient.post(OTP_VALIDATE_ENDPOINT, {
-        ...session,
-        validity: OTP_VALIDITY_MINUTES,
+      await otpService.validate({
+        identifier: session.value,
+        eventType: REGISTRATION_OTP_EVENT,
         otp: input.code,
+        requestId: session.request_id,
       });
-      requireSuccessfulResponse(response);
     }
     await secureLocalStorageRemove(key);
     return updateLiveDraft((draft) => ({
@@ -647,44 +637,38 @@ export const onboardingApi = {
         'NOT_FOUND',
         'We could not find a saved registration.'
       );
-    const requestId = crypto.randomUUID();
+    let requestId = crypto.randomUUID();
     const session = {
       user_id: draft.draftId,
       type: 'email',
       value,
-      request_id: requestId,
     };
-    await secureLocalStorageSet(
-      'pc.onboarding.otp.resume',
-      JSON.stringify(session)
-    );
     if (await isDemoMode()) {
+      await secureLocalStorageSet(
+        'pc.onboarding.otp.resume',
+        JSON.stringify({ ...session, request_id: requestId })
+      );
       await delay();
       const left = await issue(`${draft.draftId}:resume`);
       return { ...challenge(maskEmail(value), left), requestId };
     }
-    const response = await apiClient.post<
-      Partial<OtpChallenge> & {
-        expires_in?: number;
-        resend_in?: number;
-        sends_remaining?: number;
-        max_sends?: number;
-        destination_masked?: string;
-      }
-    >(OTP_GENERATE_ENDPOINT, { ...session, validity: OTP_VALIDITY_MINUTES });
-    requireSuccessfulResponse(response);
-    const result = unwrapApiData(response);
+    const result = await otpService.generate({
+      identifier: value,
+      channel: 'EMAIL',
+      eventType: REGISTRATION_OTP_EVENT,
+      metadata: { user_id: draft.draftId },
+    });
+    requestId = result.requestId;
+    await secureLocalStorageSet(
+      'pc.onboarding.otp.resume',
+      JSON.stringify({ ...session, request_id: requestId })
+    );
     return {
-      destinationMasked:
-        result.destinationMasked ??
-        result.destination_masked ??
-        maskEmail(value),
-      expiresInSec:
-        result.expiresInSec ?? result.expires_in ?? OTP_VALIDITY_MINUTES * 60,
-      resendInSec: result.resendInSec ?? result.resend_in ?? RESEND_MS / 1000,
-      sendsRemaining:
-        result.sendsRemaining ?? result.sends_remaining ?? MAX_SENDS - 1,
-      maxSends: result.maxSends ?? result.max_sends ?? MAX_SENDS,
+      destinationMasked: maskEmail(value),
+      expiresInSec: result.expiresInSec,
+      resendInSec: result.cooldownSec,
+      sendsRemaining: result.remainingDailyQuota,
+      maxSends: MAX_SENDS,
       requestId,
     };
   },
@@ -721,12 +705,12 @@ export const onboardingApi = {
       await delay();
       check(`${session.user_id}:resume`, input.code);
     } else {
-      const response = await apiClient.post(OTP_VALIDATE_ENDPOINT, {
-        ...session,
-        validity: OTP_VALIDITY_MINUTES,
+      await otpService.validate({
+        identifier: session.value,
+        eventType: REGISTRATION_OTP_EVENT,
         otp: input.code,
+        requestId: session.request_id,
       });
-      requireSuccessfulResponse(response);
     }
     await secureLocalStorageRemove('pc.onboarding.otp.resume');
     return updateLiveDraft((current) => ({ ...current, emailVerified: true }));

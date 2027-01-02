@@ -296,7 +296,8 @@ export async function registerCompany(
 /* ------------------------------------------------------------------ */
 
 const RECEIPT_TEMPLATE_CODE =
-  import.meta.env.VITE_MOHRE_REGISTRATION_TEMPLATE || 'tmpl_0020';
+  import.meta.env.VITE_MOHRE_REGISTRATION_TEMPLATE ||
+  'MOHRE_REGISTRATION_CONFIRMATION';
 
 export interface ReceiptNotificationParams {
   reference: string;

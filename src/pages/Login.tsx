@@ -6,6 +6,7 @@ import { useSession } from '../context/useSession';
 import { beginClientSession } from '../services/clientSession';
 import { enrollCurrentDevice } from '../services/deviceEnrollmentService';
 import { verifyLoginOtp } from '../services/authApi';
+import { otpService } from '../services/otpService';
 import {
   ORGANISATION_PICKER_PATH,
   signInWithCredentials,
@@ -31,6 +32,7 @@ export default function LoginPage() {
     email: string;
     clientSessionId: string;
     preAuthToken: string;
+    otpRequestId: string;
     enrollmentReason: 'NEW_DEVICE_OTP' | 'GEO_STEP_UP';
     user: UserSession['user'];
     organizations: UserSession['organizations'];
@@ -125,7 +127,22 @@ export default function LoginPage() {
       clientSessionId
     );
     if (result.kind === 'otp_required') {
-      setOtpLogin(result);
+      const challenge = await otpService.generate(
+        {
+          identifier: result.email,
+          channel: 'EMAIL',
+          eventType: result.enrollmentReason,
+          metadata: { user_id: result.user.id },
+        },
+        {
+          headers: { 'X-Client-Session-Id': result.clientSessionId },
+          authTokenOverride: result.preAuthToken,
+          reportErrors: false,
+          suppressAuthFailure: true,
+          skipSessionContextBody: true,
+        }
+      );
+      setOtpLogin({ ...result, otpRequestId: challenge.requestId });
       return;
     }
     const path = await completeLogin(result.session);
@@ -136,6 +153,21 @@ export default function LoginPage() {
 
   const handleVerifyOtp = async (otpCode: string) => {
     if (!otpLogin) return;
+    await otpService.validate(
+      {
+        identifier: otpLogin.email,
+        eventType: otpLogin.enrollmentReason,
+        otp: otpCode,
+        requestId: otpLogin.otpRequestId,
+      },
+      {
+        headers: { 'X-Client-Session-Id': otpLogin.clientSessionId },
+        authTokenOverride: otpLogin.preAuthToken,
+        reportErrors: false,
+        suppressAuthFailure: true,
+        skipSessionContextBody: true,
+      }
+    );
     const result = await verifyLoginOtp(
       otpCode,
       otpLogin.preAuthToken,
